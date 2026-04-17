@@ -6,7 +6,7 @@
 GET {{url}}/users
 
 ### get user by id
-GET {{url}}/users/1
+GET {{url}}/users/150
 
 ### create new user
 POST {{url}}/users
@@ -41,13 +41,13 @@ POST {{url}}/users
 Content-Type: application/json
 
 {
-    "email": "vehicle@example.com",
+    "email": "vehicle3@example.com",
     "passwordHash": "hashed_password",
     "role": "Vehicle",
     "lastLoginAt": "2024-06-01T12:00:00Z",
     "vehicleProfile": {
-        "vin": "1HGCM82633A004352",
-        "licensePlate": "ABC-123",
+        "vin": "1HGCM82633A004353",
+        "licensePlate": "ABC-124",
         "model": "Toyota Corolla",
         "vehicleType": "Standard",
         "buildYear": 2020,
@@ -56,7 +56,7 @@ Content-Type: application/json
 }
 
 ### update existing user
-PUT {{url}}/users/11
+PUT {{url}}/users/1
 Content-Type: application/json
 
 {
@@ -103,4 +103,118 @@ Content-Type: application/json
 }
 
 ### delete user
-DELETE {{url}}/users/7
+DELETE {{url}}/users/150
+
+# ------------ Maintenance Endpoints -------------------------------------------
+### get all maintenances
+GET {{url}}/maintenances
+
+### get maintenance by id
+GET {{url}}/maintenances/1
+
+### create new maintenance
+POST {{url}}/maintenances
+Content-Type: application/json
+
+{
+    "vehicleId": 7,
+    "description": "Oil change",
+    "serviceDate": "2024-06-01T12:00:00Z",
+    "cost": 100.00,
+    "technicianName": "John Smith",
+    "NextServiceMileage": 50000
+}
+
+# ------------ Support Tickets Endpoints -------------------------------------------
+### get all support tickets
+GET {{url}}/support-tickets
+
+### get support ticket by id
+GET {{url}}/support-tickets/1
+
+### create new support ticket
+POST {{url}}/support-tickets
+Content-Type: application/json
+
+{
+    "passengerId": 5,
+    "subject": "Issue with vehicle",
+    "description": "The vehicle is making a strange noise.",
+    "priority": "High",
+    "status": "Open"
+}
+
+### update support ticket priority
+PUT {{url}}/support-tickets/1/priority
+Content-Type: application/json
+
+{
+    "priority": "Low"
+}
+
+### update support ticket status
+PUT {{url}}/support-tickets/1/status
+Content-Type: application/json
+
+{
+    "status": "Resolved"
+}
+
+### delete support ticket
+DELETE {{url}}/support-tickets/5
+
+# ------------ Ride Endpoints -------------------------------------------
+
+### get all rides
+GET {{url}}/rides
+
+### get ride by id
+GET {{url}}/rides/1
+
+### create new ride
+POST {{url}}/rides
+Content-Type: application/json
+
+{
+    "passengerId": 5,
+    "pickupLocation": "Kortrijk Station",
+    "destinationLocation": "Howest Campus Brugge"
+}
+
+### assign vehicle to ride (private)
+PUT {{url}}/private/rides/2/assign-vehicle
+Content-Type: application/json
+
+{
+    "vehicleId": 7
+}
+
+### update ride status
+### set ride status to in progress (private)
+PUT {{url}}/private/rides/1/status
+Content-Type: application/json
+
+{
+    "status": "InProgress"
+}
+
+### set ride status to completed and create payment (private)
+PUT {{url}}/private/rides/1/status
+Content-Type: application/json
+
+{
+    "status": "Completed",
+    "amount": 24.50,
+    "currency": "EUR",
+    "paymentStatus": "Succeeded",
+    "bankTransactionReference": "BANK-TX-20260417-0001",
+    "paidAt": "2026-04-17T13:30:00Z"
+}
+
+### set ride status to cancelled (private)
+PUT {{url}}/private/rides/2/status
+Content-Type: application/json
+
+{
+    "status": "Cancelled"
+}

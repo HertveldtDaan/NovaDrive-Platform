@@ -8,7 +8,7 @@ public class NovaDriveDbContext : DbContext
 
     public DbSet<User> Users { get; set; }
     public DbSet<Vehicle> Vehicles { get; set; }
-    public DbSet<MaintenanceLog> MaintenanceLogs { get; set; }
+    public DbSet<Maintenance> Maintenances { get; set; }
     public DbSet<Passenger> Passengers { get; set; }
     public DbSet<Ride> Rides { get; set; }
     public DbSet<Payment> Payments { get; set; }
@@ -104,14 +104,14 @@ public class NovaDriveDbContext : DbContext
             .HasConversion<string>();
 
         // Decimal precision: Maintenance cost
-        modelBuilder.Entity<MaintenanceLog>()
+        modelBuilder.Entity<Maintenance>()
             .Property(m => m.Cost)
             .HasPrecision(10, 2);
 
-        // Many-to-One: MaintenanceLog - Vehicle
-        modelBuilder.Entity<MaintenanceLog>()
+        // Many-to-One: Maintenance - Vehicle
+        modelBuilder.Entity<Maintenance>()
             .HasOne(m => m.Vehicle)
-            .WithMany(v => v.MaintenanceLogs)
+            .WithMany(v => v.Maintenances)
             .HasForeignKey(m => m.VehicleId)
             .OnDelete(DeleteBehavior.Cascade);
 

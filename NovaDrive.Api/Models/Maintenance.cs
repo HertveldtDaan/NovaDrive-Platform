@@ -1,6 +1,6 @@
 namespace NovaDrive.Api.Models;
 
-public class MaintenanceLog
+public class Maintenance
 {
     public int Id { get; set; }
 

@@ -52,6 +52,36 @@ public class UserInputRequestValidator : AbstractValidator<UserInputRequest>
             .Null().WithMessage("Vehicle users must not include passengerProfile.")
             .When(request => request.Role == UserRole.Vehicle);
 
+        RuleFor(request => request.VehicleProfile!.Vin)
+            .NotEmpty().WithMessage("Vehicle vin is required.")
+            .MustAsync(async (request, vin, cancellationToken) =>
+            {
+                var currentUserId = request.Id.GetValueOrDefault();
+
+                var exists = await _context.Vehicles
+                    .AsNoTracking()
+                    .AnyAsync(vehicle => vehicle.Vin == vin && vehicle.UserId != currentUserId, cancellationToken);
+
+                return !exists;
+            })
+            .WithMessage("Vehicle vin is already in use.")
+            .When(request => request.Role == UserRole.Vehicle && request.VehicleProfile != null);
+
+        RuleFor(request => request.VehicleProfile!.LicensePlate)
+            .NotEmpty().WithMessage("Vehicle licensePlate is required.")
+            .MustAsync(async (request, licensePlate, cancellationToken) =>
+            {
+                var currentUserId = request.Id.GetValueOrDefault();
+
+                var exists = await _context.Vehicles
+                    .AsNoTracking()
+                    .AnyAsync(vehicle => vehicle.LicensePlate == licensePlate && vehicle.UserId != currentUserId, cancellationToken);
+
+                return !exists;
+            })
+            .WithMessage("Vehicle licensePlate is already in use.")
+            .When(request => request.Role == UserRole.Vehicle && request.VehicleProfile != null);
+
         RuleFor(request => request.PassengerProfile!)
             .SetValidator(new PassengerProfileRequestValidator())
             .When(request => request.Role == UserRole.Passenger && request.PassengerProfile != null);

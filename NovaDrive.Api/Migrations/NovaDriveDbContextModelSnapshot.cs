@@ -22,7 +22,7 @@ namespace NovaDrive.Api.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
-            modelBuilder.Entity("NovaDrive.Api.Models.MaintenanceLog", b =>
+            modelBuilder.Entity("NovaDrive.Api.Models.Maintenance", b =>
                 {
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
@@ -53,7 +53,7 @@ namespace NovaDrive.Api.Migrations
 
                     b.HasIndex("VehicleId");
 
-                    b.ToTable("MaintenanceLogs");
+                    b.ToTable("Maintenances");
                 });
 
             modelBuilder.Entity("NovaDrive.Api.Models.Passenger", b =>
@@ -213,12 +213,14 @@ namespace NovaDrive.Api.Migrations
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("Email")
+                        .IsRequired()
                         .HasColumnType("text");
 
-                    b.Property<DateTime?>("LastLoginAt")
+                    b.Property<DateTime>("LastLoginAt")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("PasswordHash")
+                        .IsRequired()
                         .HasColumnType("text");
 
                     b.Property<int>("Role")
@@ -276,10 +278,10 @@ namespace NovaDrive.Api.Migrations
                     b.ToTable("Vehicles");
                 });
 
-            modelBuilder.Entity("NovaDrive.Api.Models.MaintenanceLog", b =>
+            modelBuilder.Entity("NovaDrive.Api.Models.Maintenance", b =>
                 {
                     b.HasOne("NovaDrive.Api.Models.Vehicle", "Vehicle")
-                        .WithMany("MaintenanceLogs")
+                        .WithMany("Maintenances")
                         .HasForeignKey("VehicleId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
@@ -292,7 +294,7 @@ namespace NovaDrive.Api.Migrations
                     b.HasOne("NovaDrive.Api.Models.User", "User")
                         .WithOne("PassengerProfile")
                         .HasForeignKey("NovaDrive.Api.Models.Passenger", "UserId")
-                        .OnDelete(DeleteBehavior.Restrict)
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
                     b.Navigation("User");
@@ -344,7 +346,7 @@ namespace NovaDrive.Api.Migrations
                     b.HasOne("NovaDrive.Api.Models.User", "User")
                         .WithOne("VehicleProfile")
                         .HasForeignKey("NovaDrive.Api.Models.Vehicle", "UserId")
-                        .OnDelete(DeleteBehavior.Restrict)
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
                     b.Navigation("User");
@@ -371,7 +373,7 @@ namespace NovaDrive.Api.Migrations
 
             modelBuilder.Entity("NovaDrive.Api.Models.Vehicle", b =>
                 {
-                    b.Navigation("MaintenanceLogs");
+                    b.Navigation("Maintenances");
 
                     b.Navigation("Rides");
                 });

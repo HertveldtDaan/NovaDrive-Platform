@@ -56,7 +56,7 @@ public class UserRepository(NovaDriveDbContext _context) : IUserRepository
 
     public async Task AddUser(User user)
     {
-        await _context.Users.AddAsync(user);
+        _context.Users.Add(user);
         await _context.SaveChangesAsync();
     }
 

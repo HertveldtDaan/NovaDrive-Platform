@@ -20,5 +20,5 @@ public class Vehicle
     public bool IsActive { get; set; }
 
     public ICollection<Ride> Rides { get; set; } = new List<Ride>();
-    public ICollection<MaintenanceLog> MaintenanceLogs { get; set; } = new List<MaintenanceLog>();
+    public ICollection<Maintenance> Maintenances { get; set; } = new List<Maintenance>();
 }
