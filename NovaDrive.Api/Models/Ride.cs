@@ -13,18 +13,18 @@ public class Ride
     public int Id { get; set; }
 
     public int PassengerId { get; set; }
-    public Passenger Passenger { get; set; } 
+    public Passenger Passenger { get; set; }
 
     public int VehicleId { get; set; }
     public Vehicle Vehicle { get; set; }
 
-    public string PickupLocation { get; set; } 
-    public string DestinationLocation { get; set; } 
+    public string PickupLocation { get; set; }
+    public string DestinationLocation { get; set; }
     public RideStatus Status { get; set; }
     public DateTime RequestedAt { get; set; }
 
-    public DateTime StartedAt { get; set; }
-    public DateTime CompletedAt { get; set; }
+    public DateTime? StartedAt { get; set; }
+    public DateTime? CompletedAt { get; set; }
 
     public Payment Payment { get; set; }
 }

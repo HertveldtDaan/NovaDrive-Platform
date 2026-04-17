@@ -1,0 +1,106 @@
+@url = http://localhost:5147
+
+# ------------ User Endpoints -------------------------------------------
+
+### get users
+GET {{url}}/users
+
+### get user by id
+GET {{url}}/users/1
+
+### create new user
+POST {{url}}/users
+Content-Type: application/json
+
+{
+    "email": "john.doe@example.com",
+    "passwordHash": "hashed_password",
+    "role": "Admin",
+    "lastLoginAt": "2024-06-01T12:00:00Z"
+}
+
+### create new passenger user
+POST {{url}}/users
+Content-Type: application/json
+
+{
+    "email": "passenger@example.com",
+    "passwordHash": "hashed_password",
+    "role": "Passenger",
+    "lastLoginAt": "2024-06-01T12:00:00Z",
+    "passengerProfile": {
+        "fullName": "John Doe",
+        "homeAddress": "Main Street 1",
+        "points": 10,
+        "preferredPaymentMethod": "Card"
+    }
+}
+
+### create new vehicle user
+POST {{url}}/users
+Content-Type: application/json
+
+{
+    "email": "vehicle@example.com",
+    "passwordHash": "hashed_password",
+    "role": "Vehicle",
+    "lastLoginAt": "2024-06-01T12:00:00Z",
+    "vehicleProfile": {
+        "vin": "1HGCM82633A004352",
+        "licensePlate": "ABC-123",
+        "model": "Toyota Corolla",
+        "vehicleType": "Standard",
+        "buildYear": 2020,
+        "isActive": true
+    }
+}
+
+### update existing user
+PUT {{url}}/users/11
+Content-Type: application/json
+
+{
+    "email": "john.doe@example.com",
+    "passwordHash": "updated_hashed_password",
+    "role": "Admin",
+    "lastLoginAt": "2024-06-01T12:00:00Z"
+}
+
+### update existing user to passenger
+PUT {{url}}/users/2
+Content-Type: application/json
+
+{
+    "email": "john.doe@example.com",
+    "passwordHash": "updated_hashed_password",
+    "role": "Passenger",
+    "lastLoginAt": "2024-06-01T12:00:00Z",
+    "passengerProfile": {
+        "fullName": "John Doe",
+        "homeAddress": "Updated Street 2",
+        "points": 15,
+        "preferredPaymentMethod": "Cash"
+    }
+}
+
+### update existing user to vehicle
+PUT {{url}}/users/2
+Content-Type: application/json
+
+{
+    "email": "vehicle2@example.com",
+    "passwordHash": "updated_hashed_password",
+    "role": "Vehicle",
+    "lastLoginAt": "2024-06-01T12:00:00Z",
+    "vehicleProfile": {
+        "vin": "1HGCM82633A004355",
+        "licensePlate": "ABC-124",
+        "model": "Toyota Corolla",
+        "vehicleType": "Standard",
+        "buildYear": 2021,
+        "isActive": false
+    }
+}
+
+### delete user
+DELETE {{url}}/users/7
