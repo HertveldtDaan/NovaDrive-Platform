@@ -9,13 +9,21 @@ public sealed class RideRequestInputRequestValidator : AbstractValidator<RideReq
         RuleFor(request => request.PassengerId)
             .GreaterThan(0).WithMessage("PassengerId must be greater than 0.");
 
-        RuleFor(request => request.PickupLocation)
-            .NotEmpty().WithMessage("PickupLocation is required.")
-            .MaximumLength(200).WithMessage("PickupLocation must be 200 characters or less.");
+        RuleFor(request => request.PickupLocationLatitude)
+            .NotNull().WithMessage("PickupLocationLatitude is required.")
+            .InclusiveBetween(-90d, 90d).WithMessage("PickupLocationLatitude must be between -90 and 90.");
 
-        RuleFor(request => request.DestinationLocation)
-            .NotEmpty().WithMessage("DestinationLocation is required.")
-            .MaximumLength(200).WithMessage("DestinationLocation must be 200 characters or less.");
+        RuleFor(request => request.PickupLocationLongitude)
+            .NotNull().WithMessage("PickupLocationLongitude is required.")
+            .InclusiveBetween(-180d, 180d).WithMessage("PickupLocationLongitude must be between -180 and 180.");
+
+        RuleFor(request => request.DestinationLocationLatitude)
+            .NotNull().WithMessage("DestinationLocationLatitude is required.")
+            .InclusiveBetween(-90d, 90d).WithMessage("DestinationLocationLatitude must be between -90 and 90.");
+
+        RuleFor(request => request.DestinationLocationLongitude)
+            .NotNull().WithMessage("DestinationLocationLongitude is required.")
+            .InclusiveBetween(-180d, 180d).WithMessage("DestinationLocationLongitude must be between -180 and 180.");
     }
 }
 

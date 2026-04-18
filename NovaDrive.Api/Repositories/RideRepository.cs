@@ -10,7 +10,7 @@ public interface IRideRepository
     Task UpdateRide(Ride ride);
     Task<Passenger?> GetPassengerById(int passengerId);
     Task<Vehicle?> GetVehicleById(int vehicleId);
-    Task<Vehicle?> GetClosestAvailableVehicle(string pickupLocation);
+    Task<ICollection<Vehicle>> GetActiveVehicles();
 }
 
 public sealed class RideRepository(NovaDriveDbContext _context) : IRideRepository
@@ -58,13 +58,11 @@ public sealed class RideRepository(NovaDriveDbContext _context) : IRideRepositor
         return await _context.Vehicles.FirstOrDefaultAsync(vehicle => vehicle.Id == vehicleId);
     }
 
-    public async Task<Vehicle?> GetClosestAvailableVehicle(string pickupLocation)
+    public async Task<ICollection<Vehicle>> GetActiveVehicles()
     {
-        // Current schema has no GPS coordinates, so we pick the first active vehicle.
         return await _context.Vehicles
             .AsNoTracking()
             .Where(vehicle => vehicle.IsActive)
-            .OrderBy(vehicle => vehicle.Id)
-            .FirstOrDefaultAsync();
+            .ToListAsync();
     }
 }

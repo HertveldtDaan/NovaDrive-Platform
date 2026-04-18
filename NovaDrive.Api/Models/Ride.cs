@@ -18,8 +18,10 @@ public class Ride
     public int VehicleId { get; set; }
     public Vehicle Vehicle { get; set; }
 
-    public string PickupLocation { get; set; }
-    public string DestinationLocation { get; set; }
+    public double PickupLocationLatitude { get; set; }
+    public double PickupLocationLongitude { get; set; }
+    public double DestinationLocationLatitude { get; set; }
+    public double DestinationLocationLongitude { get; set; }
     public RideStatus Status { get; set; }
     public DateTime RequestedAt { get; set; }
 

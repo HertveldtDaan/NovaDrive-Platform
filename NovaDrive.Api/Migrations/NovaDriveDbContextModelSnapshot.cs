@@ -135,14 +135,20 @@ namespace NovaDrive.Api.Migrations
                     b.Property<DateTime?>("CompletedAt")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<string>("DestinationLocation")
-                        .HasColumnType("text");
+                    b.Property<double>("DestinationLocationLatitude")
+                        .HasColumnType("double precision");
+
+                    b.Property<double>("DestinationLocationLongitude")
+                        .HasColumnType("double precision");
 
                     b.Property<int>("PassengerId")
                         .HasColumnType("integer");
 
-                    b.Property<string>("PickupLocation")
-                        .HasColumnType("text");
+                    b.Property<double>("PickupLocationLatitude")
+                        .HasColumnType("double precision");
+
+                    b.Property<double>("PickupLocationLongitude")
+                        .HasColumnType("double precision");
 
                     b.Property<DateTime>("RequestedAt")
                         .HasColumnType("timestamp with time zone");

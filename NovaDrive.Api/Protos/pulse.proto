@@ -1,0 +1,47 @@
+syntax = "proto3";
+
+option csharp_namespace = "NovaDrive.Pulse.Protos";
+
+service PulseIngestion {
+  rpc StreamTelemetry (stream TelemetryPoint) returns (IngestionSummary);
+  rpc StreamDiagnostics (stream SensorDiagnosticLog) returns (IngestionSummary);
+}
+
+message TelemetryPoint {
+  string vehicle_id = 1;
+  int64 timestamp_unix_ms = 2;
+  double latitude = 3;
+  double longitude = 4;
+  double speed_kph = 5;
+  double battery_percentage = 6;
+  double hardware_temperature_celsius = 7;
+}
+
+message SensorDiagnosticLog {
+  string vehicle_id = 1;
+  int64 timestamp_unix_ms = 2;
+  SensorType sensor_type = 3;
+  string error_code = 4;
+  DiagnosticSeverity severity = 5;
+  string raw_data_json = 6;
+}
+
+enum SensorType {
+  SENSOR_TYPE_UNSPECIFIED = 0;
+  SENSOR_TYPE_LIDAR = 1;
+  SENSOR_TYPE_RADAR = 2;
+  SENSOR_TYPE_CAMERA = 3;
+}
+
+enum DiagnosticSeverity {
+  DIAGNOSTIC_SEVERITY_UNSPECIFIED = 0;
+  DIAGNOSTIC_SEVERITY_INFO = 1;
+  DIAGNOSTIC_SEVERITY_WARNING = 2;
+  DIAGNOSTIC_SEVERITY_CRITICAL = 3;
+}
+
+message IngestionSummary {
+  int32 processed_count = 1;
+  int32 failed_count = 2;
+  string status_message = 3;
+}

@@ -24,14 +24,14 @@ POST {{url}}/users
 Content-Type: application/json
 
 {
-    "email": "passenger@example.com",
+    "email": "passenger4@example.com",
     "passwordHash": "hashed_password",
     "role": "Passenger",
     "lastLoginAt": "2024-06-01T12:00:00Z",
     "passengerProfile": {
-        "fullName": "John Doe",
-        "homeAddress": "Main Street 1",
-        "points": 10,
+        "fullName": "Daan",
+        "homeAddress": "Main Street 5",
+        "points": 0,
         "preferredPaymentMethod": "Card"
     }
 }
@@ -41,16 +41,16 @@ POST {{url}}/users
 Content-Type: application/json
 
 {
-    "email": "vehicle3@example.com",
+    "email": "vehicle4@example.com",
     "passwordHash": "hashed_password",
     "role": "Vehicle",
     "lastLoginAt": "2024-06-01T12:00:00Z",
     "vehicleProfile": {
-        "vin": "1HGCM82633A004353",
-        "licensePlate": "ABC-124",
-        "model": "Toyota Corolla",
-        "vehicleType": "Standard",
-        "buildYear": 2020,
+        "vin": "1HGCM82633A004354",
+        "licensePlate": "ABC-789",
+        "model": "Tesla Model 3",
+        "vehicleType": "Luxury",
+        "buildYear": 2021,
         "isActive": true
     }
 }
@@ -165,6 +165,12 @@ DELETE {{url}}/support-tickets/5
 
 # ------------ Ride Endpoints -------------------------------------------
 
+# NOTE:
+# Before creating a ride, stream telemetry for active vehicles.
+# Telemetry VehicleId must equal Vehicle.Id (as string), e.g. "7", "12".
+# In NovaDrive.Client you can set:
+#   $env:PULSE_VEHICLE_IDS='7,12'
+
 ### get all rides
 GET {{url}}/rides
 
@@ -176,22 +182,24 @@ POST {{url}}/rides
 Content-Type: application/json
 
 {
-    "passengerId": 5,
-    "pickupLocation": "Kortrijk Station",
-    "destinationLocation": "Howest Campus Brugge"
+    "passengerId": 6,
+    "pickupLocationLatitude": 50.4267,
+    "pickupLocationLongitude": 3.2649,
+    "destinationLocationLatitude": 51.2093,
+    "destinationLocationLongitude": 3.2247
 }
 
-### assign vehicle to ride (private)
-PUT {{url}}/private/rides/2/assign-vehicle
-Content-Type: application/json
+# ### assign vehicle to ride (private)
+# PUT {{url}}/private/rides/2/assign-vehicle
+# Content-Type: application/json
 
-{
-    "vehicleId": 7
-}
+# {
+#     "vehicleId": 7
+# }
 
 ### update ride status
 ### set ride status to in progress (private)
-PUT {{url}}/private/rides/1/status
+PUT {{url}}/private/rides/3/status
 Content-Type: application/json
 
 {
@@ -199,7 +207,7 @@ Content-Type: application/json
 }
 
 ### set ride status to completed and create payment (private)
-PUT {{url}}/private/rides/1/status
+PUT {{url}}/private/rides/3/status
 Content-Type: application/json
 
 {

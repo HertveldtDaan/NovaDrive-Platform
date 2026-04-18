@@ -21,7 +21,7 @@ public sealed class PdfReceiptService : IPdfReceiptService
     public byte[] BuildRideReceiptPdf(Ride ride, Payment payment, Passenger passenger)
     {
         // Minimal PDF content for receipt generation without extra dependencies.
-        var receiptText = $"Ride receipt\\nRideId: {ride.Id}\\nPassenger: {passenger.FullName}\\nFrom: {ride.PickupLocation}\\nTo: {ride.DestinationLocation}\\nAmount: {payment.Amount} {payment.Currency}\\nStatus: {payment.Status}\\nRef: {payment.BankTransactionReference}\\nPaidAt: {payment.PaidAt:O}";
+        var receiptText = $"Ride receipt\\nRideId: {ride.Id}\\nPassenger: {passenger.FullName}\\nFrom: {ride.PickupLocationLatitude}, {ride.PickupLocationLongitude}\\nTo: {ride.DestinationLocationLatitude}, {ride.DestinationLocationLongitude}\\nAmount: {payment.Amount} {payment.Currency}\\nStatus: {payment.Status}\\nRef: {payment.BankTransactionReference}\\nPaidAt: {payment.PaidAt:O}";
         var escaped = receiptText.Replace("\\", "\\\\").Replace("(", "\\(").Replace(")", "\\)").Replace("\r\n", "\\n").Replace("\n", "\\n");
 
         var pdf = "%PDF-1.1\n" +

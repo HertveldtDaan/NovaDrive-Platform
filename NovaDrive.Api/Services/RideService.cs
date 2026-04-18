@@ -13,6 +13,7 @@ public interface IRideService
 
 public sealed class RideService(
     IRideRepository _rideRepository,
+    IPulseTelemetryRepository _pulseTelemetryRepository,
     IPaymentRepository _paymentRepository,
     IPdfReceiptService _pdfReceiptService,
     IReceiptEmailService _receiptEmailService,
@@ -52,20 +53,22 @@ public sealed class RideService(
             throw new KeyNotFoundException($"Passenger with id {request.PassengerId} was not found.");
         }
 
-        var vehicle = await _rideRepository.GetClosestAvailableVehicle(request.PickupLocation);
+        var vehicle = await GetClosestVehicleAsync(request);
         if (vehicle == null)
         {
-            throw new KeyNotFoundException("No active vehicle is available at the moment.");
+            throw new KeyNotFoundException("No active vehicle with recent telemetry is available at the moment. Ensure telemetry VehicleId matches Vehicle.Id.");
         }
 
         var ride = new Ride
         {
             PassengerId = passenger.Id,
             VehicleId = vehicle.Id,
-            PickupLocation = request.PickupLocation,
-            DestinationLocation = request.DestinationLocation,
+            PickupLocationLatitude = request.PickupLocationLatitude!.Value,
+            PickupLocationLongitude = request.PickupLocationLongitude!.Value,
+            DestinationLocationLatitude = request.DestinationLocationLatitude!.Value,
+            DestinationLocationLongitude = request.DestinationLocationLongitude!.Value,
             Status = RideStatus.Requested,
-            RequestedAt = DateTime.UtcNow
+            RequestedAt = DateTime.UtcNow.AddHours(2)
         };
 
         await _rideRepository.AddRide(ride);
@@ -108,6 +111,60 @@ public sealed class RideService(
         return _mapper.Map<RideResponse>(ride);
     }
 
+    private async Task<Vehicle?> GetClosestVehicleAsync(RideRequestInputRequest request)
+    {
+        var activeVehicles = await _rideRepository.GetActiveVehicles();
+        if (activeVehicles.Count == 0)
+        {
+            return null;
+        }
+
+        Vehicle? closestVehicle = null;
+        double closestDistance = double.MaxValue;
+
+        foreach (var vehicle in activeVehicles)
+        {
+            var telemetry = await _pulseTelemetryRepository.GetLatestByVehicleIdAsync(vehicle.Id.ToString());
+            if (telemetry == null)
+            {
+                continue;
+            }
+
+            var distance = CalculateDistanceKm(
+                request.PickupLocationLatitude!.Value,
+                request.PickupLocationLongitude!.Value,
+                telemetry.Latitude,
+                telemetry.Longitude);
+
+            if (distance < closestDistance)
+            {
+                closestDistance = distance;
+                closestVehicle = vehicle;
+            }
+        }
+
+        return closestVehicle;
+    }
+
+    private static double CalculateDistanceKm(double latitude1, double longitude1, double latitude2, double longitude2)
+    {
+        const double earthRadiusKm = 6371d;
+
+        var latitudeDelta = DegreesToRadians(latitude2 - latitude1);
+        var longitudeDelta = DegreesToRadians(longitude2 - longitude1);
+
+        var a = Math.Sin(latitudeDelta / 2) * Math.Sin(latitudeDelta / 2)
+            + Math.Cos(DegreesToRadians(latitude1))
+            * Math.Cos(DegreesToRadians(latitude2))
+            * Math.Sin(longitudeDelta / 2)
+            * Math.Sin(longitudeDelta / 2);
+
+        var c = 2 * Math.Atan2(Math.Sqrt(a), Math.Sqrt(1 - a));
+        return earthRadiusKm * c;
+    }
+
+    private static double DegreesToRadians(double degrees) => degrees * Math.PI / 180d;
+
     public async Task<RideResponse?> UpdateRideStatus(int rideId, RideStatusUpdateInputRequest request)
     {
         var validationResult = await _rideStatusValidator.ValidateAsync(request);
@@ -142,12 +199,12 @@ public sealed class RideService(
 
         if (request.Status == RideStatus.InProgress)
         {
-            ride.StartedAt = DateTime.UtcNow;
+            ride.StartedAt = DateTime.UtcNow.AddHours(2);
         }
 
         if (request.Status == RideStatus.Completed)
         {
-            ride.CompletedAt = DateTime.UtcNow;
+            ride.CompletedAt = DateTime.UtcNow.AddHours(2);
 
             var existingPayment = await _paymentRepository.GetPaymentByRideId(ride.Id);
             if (existingPayment != null)
@@ -165,7 +222,7 @@ public sealed class RideService(
                 Currency = request.Currency!.Value,
                 Status = request.PaymentStatus!.Value,
                 BankTransactionReference = request.BankTransactionReference!,
-                PaidAt = request.PaidAt ?? DateTime.UtcNow
+                PaidAt = request.PaidAt ?? DateTime.UtcNow.AddHours(2)
             };
 
             await _paymentRepository.AddPayment(payment);
