@@ -29,6 +29,8 @@ builder.Services.Configure<SmtpSettings>(
     builder.Configuration.GetSection("Smtp"));
 builder.Services.Configure<MongoSettings>(
     builder.Configuration.GetSection("Mongo"));
+builder.Services.Configure<PricingSettings>(
+    builder.Configuration.GetSection("Pricing"));
 
 // enable automapper
 builder.Services.AddAutoMapper(cfg => cfg.AddProfile<NovaDrive.Api.Mappings.MappingProfile>());
@@ -69,12 +71,14 @@ builder.Services.AddScoped<IMaintenanceRepository, MaintenanceRepository>();
 builder.Services.AddScoped<ISupportTicketRepository, SupportTicketRepository>();
 builder.Services.AddScoped<IRideRepository, RideRepository>();
 builder.Services.AddScoped<IPaymentRepository, PaymentRepository>();
+builder.Services.AddScoped<IDiscountCodeRepository, DiscountCodeRepository>();
 builder.Services.AddSingleton<IPulseTelemetryRepository, PulseTelemetryRepository>();
 builder.Services.AddSingleton<IPulseDiagnosticRepository, PulseDiagnosticRepository>();
 // register services
 builder.Services.AddScoped<IUserService, UserService>();
 builder.Services.AddScoped<IOperationsService, OperationsService>();
 builder.Services.AddScoped<IRideService, RideService>();
+builder.Services.AddScoped<IPricingCalculationService, PricingCalculationService>();
 builder.Services.AddScoped<IPdfReceiptService, PdfReceiptService>();
 builder.Services.AddScoped<IReceiptEmailService, ReceiptEmailService>();
 builder.Services.AddScoped<PulseGrpcService>();
@@ -363,6 +367,83 @@ app.MapPut("/private/rides/{id:int}/status", async (int id, RideStatusUpdateInpu
             errors
         });
     }
+});
+
+// ---------------------------- Endpoints for Discount Codes (Private) ---------------------------------------------
+
+app.MapGet("/private/discount-codes", async (IDiscountCodeRepository discountCodeRepository) =>
+{
+    var discountCodes = await discountCodeRepository.GetAllAsync();
+    var response = discountCodes.Select(discountCode => new DiscountCodeResponse
+    {
+        Id = discountCode.Id,
+        Code = discountCode.Code,
+        Type = discountCode.Type,
+        Value = discountCode.Value,
+        ExpiryDate = discountCode.ExpiryDate,
+        MinimumRideValue = discountCode.MinimumRideValue,
+        Active = discountCode.Active
+    });
+
+    return Results.Ok(response);
+});
+
+app.MapPost("/private/discount-codes", async (DiscountCodeInputRequest request, IDiscountCodeRepository discountCodeRepository, IValidator<DiscountCodeInputRequest> validator) =>
+{
+    var validationResult = await validator.ValidateAsync(request);
+    if (!validationResult.IsValid)
+    {
+        var errors = validationResult.Errors.Select(error => new
+        {
+            field = error.PropertyName,
+            message = error.ErrorMessage
+        });
+
+        return Results.BadRequest(new
+        {
+            message = "Invalid discount code data.",
+            errors
+        });
+    }
+
+    if (await discountCodeRepository.CodeExistsAsync(request.Code))
+    {
+        return Results.BadRequest(new
+        {
+            message = $"Discount code '{request.Code}' already exists."
+        });
+    }
+
+    var discountCode = new DiscountCode
+    {
+        Code = request.Code,
+        Type = request.Type,
+        Value = request.Value,
+        ExpiryDate = request.ExpiryDate,
+        MinimumRideValue = request.MinimumRideValue,
+        Active = request.Active
+    };
+
+    await discountCodeRepository.AddAsync(discountCode);
+
+    var response = new DiscountCodeResponse
+    {
+        Id = discountCode.Id,
+        Code = discountCode.Code,
+        Type = discountCode.Type,
+        Value = discountCode.Value,
+        ExpiryDate = discountCode.ExpiryDate,
+        MinimumRideValue = discountCode.MinimumRideValue,
+        Active = discountCode.Active
+    };
+
+    return Results.Created($"/private/discount-codes/{discountCode.Id}", response);
+});
+
+app.MapDelete("/private/discount-codes/{id:int}", async (int id, IDiscountCodeRepository discountCodeRepository) =>
+{
+    var deleted = await discountCodeRepository.DeleteAsync(id);
+    return deleted ? Results.NoContent() : Results.NotFound($"Discount code with id {id} was not found.");
 });
 
 // ---------------------------- Endpoints for Pulse ---------------------------------------------------------

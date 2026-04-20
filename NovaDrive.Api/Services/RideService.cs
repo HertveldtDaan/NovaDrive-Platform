@@ -15,6 +15,9 @@ public sealed class RideService(
     IRideRepository _rideRepository,
     IPulseTelemetryRepository _pulseTelemetryRepository,
     IPaymentRepository _paymentRepository,
+    IUserRepository _userRepository,
+    IDiscountCodeRepository _discountCodeRepository,
+    IPricingCalculationService _pricingService,
     IPdfReceiptService _pdfReceiptService,
     IReceiptEmailService _receiptEmailService,
     IMapper _mapper,
@@ -215,19 +218,65 @@ public sealed class RideService(
                 });
             }
 
+            // === Dynamic Pricing Calculation ===
+            var pricingRequest = new PricingCalculationRequest
+            {
+                RideId = ride.Id,
+                PassengerId = ride.PassengerId,
+                VehicleId = ride.VehicleId,
+                PickupLatitude = ride.PickupLocationLatitude,
+                PickupLongitude = ride.PickupLocationLongitude,
+                DestinationLatitude = ride.DestinationLocationLatitude,
+                DestinationLongitude = ride.DestinationLocationLongitude,
+                RequestedAt = ride.RequestedAt,
+                StartedAt = ride.StartedAt,
+                CompletedAt = ride.CompletedAt,
+                PassengerLoyaltyPoints = ride.Passenger?.Points ?? 0,
+                DiscountCode = request.DiscountCode,
+                RequestedCurrency = request.Currency!.Value
+            };
+
+            var pricingResult = await _pricingService.CalculateRidePricingAsync(pricingRequest, ride.Vehicle.VehicleType);
+
+            // === Create Payment with Calculated Amount ===
             var payment = new Payment
             {
                 RideId = ride.Id,
-                Amount = request.Amount!.Value,
-                Currency = request.Currency!.Value,
+                Amount = pricingResult.FinalAmount,
+                Currency = pricingResult.FinalCurrency,
                 Status = request.PaymentStatus!.Value,
                 BankTransactionReference = request.BankTransactionReference!,
-                PaidAt = request.PaidAt ?? DateTime.UtcNow.AddHours(2)
+                PaidAt = request.PaidAt ?? DateTime.UtcNow.AddHours(2),
+                AppliedDiscountCode = pricingResult.AppliedDiscountCode
             };
 
             await _paymentRepository.AddPayment(payment);
             ride.Payment = payment;
 
+            // === Persist Discount Code Usage ===
+            if (!string.IsNullOrWhiteSpace(pricingResult.AppliedDiscountCode))
+            {
+                var discountCode = await _discountCodeRepository.GetByCodeAsync(pricingResult.AppliedDiscountCode);
+                if (discountCode != null)
+                {
+                    var usage = new DiscountCodeUsage
+                    {
+                        DiscountCodeId = discountCode.Id,
+                        PassengerId = ride.PassengerId,
+                        RideId = ride.Id,
+                        UsedAt = DateTime.UtcNow
+                    };
+                    await _discountCodeRepository.AddUsageAsync(usage);
+                }
+            }
+
+            // === Deduct Loyalty Points ===
+            if (pricingResult.LoyaltyPointsConsumed > 0)
+            {
+                await _userRepository.DeductPassengerPointsAsync(ride.PassengerId, pricingResult.LoyaltyPointsConsumed);
+            }
+
+            // === Send Receipt ===
             if (payment.Status == PaymentStatus.Succeeded && ride.Passenger?.User?.Email is { Length: > 0 } passengerEmail)
             {
                 var receiptPdf = _pdfReceiptService.BuildRideReceiptPdf(ride, payment, ride.Passenger);

@@ -1,3 +1,5 @@
+#nullable enable
+
 namespace NovaDrive.Api.Models;
 
 public enum PaymentCurrency
@@ -18,12 +20,13 @@ public class Payment
     public int Id { get; set; }
 
     public int RideId { get; set; }
-    public Ride Ride { get; set; } 
+    public Ride Ride { get; set; }
 
     public decimal Amount { get; set; }
-    public PaymentCurrency Currency { get; set; } 
+    public PaymentCurrency Currency { get; set; }
     public PaymentStatus Status { get; set; }
     public string BankTransactionReference { get; set; }
     public DateTime PaidAt { get; set; }
+    public string? AppliedDiscountCode { get; set; }
     // public DateTime ReceiptEmailSentAt { get; set; }
 }

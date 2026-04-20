@@ -43,11 +43,6 @@ public sealed class RideStatusUpdateInputRequestValidator : AbstractValidator<Ri
         RuleFor(request => request.Status)
             .IsInEnum().WithMessage("Invalid ride status.");
 
-        RuleFor(request => request.Amount)
-            .NotNull().WithMessage("Amount is required when completing a ride.")
-            .GreaterThan(0).WithMessage("Amount must be greater than 0 when completing a ride.")
-            .When(request => request.Status == RideStatus.Completed);
-
         RuleFor(request => request.Currency)
             .NotNull().WithMessage("Currency is required when completing a ride.")
             .When(request => request.Status == RideStatus.Completed);
@@ -60,5 +55,10 @@ public sealed class RideStatusUpdateInputRequestValidator : AbstractValidator<Ri
             .NotEmpty().WithMessage("BankTransactionReference is required when completing a ride.")
             .MaximumLength(120).WithMessage("BankTransactionReference must be 120 characters or less.")
             .When(request => request.Status == RideStatus.Completed);
+
+        RuleFor(request => request.DiscountCode)
+            .MaximumLength(50).WithMessage("DiscountCode must be 50 characters or less.")
+            .Matches(@"^[A-Z0-9]+$").WithMessage("DiscountCode must contain only uppercase letters and numbers.")
+            .When(request => !string.IsNullOrWhiteSpace(request.DiscountCode));
     }
 }

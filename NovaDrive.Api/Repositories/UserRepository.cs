@@ -16,6 +16,7 @@ public interface IUserRepository
     Task RemovePassenger(Passenger passenger);
     Task RemoveVehicle(Vehicle vehicle);
     Task RemoveUser(User user);
+    Task DeductPassengerPointsAsync(int passengerId, int points);
 }
 
 public class UserRepository(NovaDriveDbContext _context) : IUserRepository
@@ -94,5 +95,16 @@ public class UserRepository(NovaDriveDbContext _context) : IUserRepository
     {
         _context.Users.Remove(user);
         await _context.SaveChangesAsync();
+    }
+
+    public async Task DeductPassengerPointsAsync(int passengerId, int points)
+    {
+        var passenger = await _context.Passengers.FirstOrDefaultAsync(p => p.Id == passengerId);
+        if (passenger != null && passenger.Points >= points)
+        {
+            passenger.Points -= points;
+            _context.Passengers.Update(passenger);
+            await _context.SaveChangesAsync();
+        }
     }
 }

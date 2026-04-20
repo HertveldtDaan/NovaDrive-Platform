@@ -22,6 +22,72 @@ namespace NovaDrive.Api.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("NovaDrive.Api.Models.DiscountCode", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<bool>("Active")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Code")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("ExpiryDate")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<decimal>("MinimumRideValue")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<decimal>("Value")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("DiscountCodes");
+                });
+
+            modelBuilder.Entity("NovaDrive.Api.Models.DiscountCodeUsage", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("DiscountCodeId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("PassengerId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("RideId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("UsedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DiscountCodeId");
+
+                    b.HasIndex("RideId");
+
+                    b.HasIndex("PassengerId", "RideId")
+                        .IsUnique();
+
+                    b.ToTable("DiscountCodeUsages");
+                });
+
             modelBuilder.Entity("NovaDrive.Api.Models.Maintenance", b =>
                 {
                     b.Property<int>("Id")
@@ -99,7 +165,11 @@ namespace NovaDrive.Api.Migrations
                         .HasPrecision(10, 2)
                         .HasColumnType("numeric(10,2)");
 
+                    b.Property<string>("AppliedDiscountCode")
+                        .HasColumnType("text");
+
                     b.Property<string>("BankTransactionReference")
+                        .IsRequired()
                         .HasColumnType("text");
 
                     b.Property<string>("Currency")
@@ -284,6 +354,33 @@ namespace NovaDrive.Api.Migrations
                     b.ToTable("Vehicles");
                 });
 
+            modelBuilder.Entity("NovaDrive.Api.Models.DiscountCodeUsage", b =>
+                {
+                    b.HasOne("NovaDrive.Api.Models.DiscountCode", "DiscountCode")
+                        .WithMany("Usages")
+                        .HasForeignKey("DiscountCodeId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("NovaDrive.Api.Models.Passenger", "Passenger")
+                        .WithMany()
+                        .HasForeignKey("PassengerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("NovaDrive.Api.Models.Ride", "Ride")
+                        .WithMany()
+                        .HasForeignKey("RideId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("DiscountCode");
+
+                    b.Navigation("Passenger");
+
+                    b.Navigation("Ride");
+                });
+
             modelBuilder.Entity("NovaDrive.Api.Models.Maintenance", b =>
                 {
                     b.HasOne("NovaDrive.Api.Models.Vehicle", "Vehicle")
@@ -356,6 +453,11 @@ namespace NovaDrive.Api.Migrations
                         .IsRequired();
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("NovaDrive.Api.Models.DiscountCode", b =>
+                {
+                    b.Navigation("Usages");
                 });
 
             modelBuilder.Entity("NovaDrive.Api.Models.Passenger", b =>

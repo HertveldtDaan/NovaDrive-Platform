@@ -13,6 +13,8 @@ public class NovaDriveDbContext : DbContext
     public DbSet<Ride> Rides { get; set; }
     public DbSet<Payment> Payments { get; set; }
     public DbSet<SupportTicket> SupportTickets { get; set; }
+    public DbSet<DiscountCode> DiscountCodes { get; set; }
+    public DbSet<DiscountCodeUsage> DiscountCodeUsages { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -130,5 +132,45 @@ public class NovaDriveDbContext : DbContext
             .WithMany(p => p.SupportTickets)
             .HasForeignKey(t => t.PassengerId)
             .OnDelete(DeleteBehavior.Restrict);
+
+        // Enum conversion: DiscountCode type
+        modelBuilder.Entity<DiscountCode>()
+            .Property(d => d.Type)
+            .HasConversion<string>();
+
+        // Decimal precision: DiscountCode value and minimum ride value
+        modelBuilder.Entity<DiscountCode>()
+            .Property(d => d.Value)
+            .HasPrecision(10, 2);
+
+        modelBuilder.Entity<DiscountCode>()
+            .Property(d => d.MinimumRideValue)
+            .HasPrecision(10, 2);
+
+        // One-to-Many: DiscountCode - DiscountCodeUsage
+        modelBuilder.Entity<DiscountCode>()
+            .HasMany(d => d.Usages)
+            .WithOne(u => u.DiscountCode)
+            .HasForeignKey(u => u.DiscountCodeId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        // Many-to-One: DiscountCodeUsage - Passenger
+        modelBuilder.Entity<DiscountCodeUsage>()
+            .HasOne(u => u.Passenger)
+            .WithMany()
+            .HasForeignKey(u => u.PassengerId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        // Many-to-One: DiscountCodeUsage - Ride
+        modelBuilder.Entity<DiscountCodeUsage>()
+            .HasOne(u => u.Ride)
+            .WithMany()
+            .HasForeignKey(u => u.RideId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        // Unique index: one discount code per passenger per ride
+        modelBuilder.Entity<DiscountCodeUsage>()
+            .HasIndex(u => new { u.PassengerId, u.RideId })
+            .IsUnique();
     }
 }
