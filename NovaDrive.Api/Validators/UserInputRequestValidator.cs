@@ -10,6 +10,9 @@ public class UserInputRequestValidator : AbstractValidator<UserInputRequest>
     {
         _context = context;
 
+        RuleFor(request => request.Role)
+            .IsInEnum().WithMessage("Invalid user role.");
+
         RuleFor(request => request.Email)
             .NotEmpty().WithMessage("Email is required.")
             .EmailAddress().WithMessage("Email format is invalid.")
@@ -17,7 +20,7 @@ public class UserInputRequestValidator : AbstractValidator<UserInputRequest>
             {
                 var currentUserId = request.Id.GetValueOrDefault();
 
-                var exists = await _context.Users
+                var exists = await _context.Set<User>()
                     .AsNoTracking()
                     .AnyAsync(user => user.Email == email && user.Id != currentUserId, cancellationToken);
 
@@ -122,6 +125,9 @@ public class VehicleProfileRequestValidator : AbstractValidator<VehicleProfileRe
 
         RuleFor(profile => profile.Model)
             .NotEmpty().WithMessage("Vehicle model is required.");
+
+        RuleFor(profile => profile.VehicleType)
+            .IsInEnum().WithMessage("Invalid vehicle type.");
 
         RuleFor(profile => profile.BuildYear)
             .GreaterThanOrEqualTo(1900).WithMessage("Vehicle buildYear must be at least 1900.")

@@ -8,6 +8,7 @@ public interface IRideRepository
     Task<Ride?> GetRideById(int id);
     Task AddRide(Ride ride);
     Task UpdateRide(Ride ride);
+    Task SetVehicleActiveState(int vehicleId, bool isActive);
     Task<Passenger?> GetPassengerById(int passengerId);
     Task<Vehicle?> GetVehicleById(int vehicleId);
     Task<ICollection<Vehicle>> GetActiveVehicles();
@@ -43,6 +44,18 @@ public sealed class RideRepository(NovaDriveDbContext _context) : IRideRepositor
     public async Task UpdateRide(Ride ride)
     {
         _context.Rides.Update(ride);
+        await _context.SaveChangesAsync();
+    }
+
+    public async Task SetVehicleActiveState(int vehicleId, bool isActive)
+    {
+        var vehicle = await _context.Vehicles.FirstOrDefaultAsync(vehicle => vehicle.Id == vehicleId);
+        if (vehicle == null)
+        {
+            return;
+        }
+
+        vehicle.IsActive = isActive;
         await _context.SaveChangesAsync();
     }
 

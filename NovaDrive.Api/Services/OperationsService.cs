@@ -18,7 +18,10 @@ public interface IOperationsService
 
 }
 
-public class OperationsService(IMaintenanceRepository _maintenanceRepository, ISupportTicketRepository _supportTicketRepository) : IOperationsService
+public class OperationsService(
+    IMaintenanceRepository _maintenanceRepository,
+    ISupportTicketRepository _supportTicketRepository,
+    ILogger<OperationsService> _logger) : IOperationsService
 {
     //--------------- Maintenance methods -----------------------------------
 
@@ -34,11 +37,16 @@ public class OperationsService(IMaintenanceRepository _maintenanceRepository, IS
 
     public async Task AddMaintenance(Maintenance maintenance)
     {
+        _logger.LogInformation(
+            "Creating maintenance item for vehicle {VehicleId} with description {Description}.",
+            maintenance.VehicleId,
+            maintenance.Description);
         await _maintenanceRepository.AddMaintenance(maintenance);
     }
 
     public async Task DeleteMaintenance(int id)
     {
+        _logger.LogInformation("Deleting maintenance item with id {MaintenanceId}.", id);
         await _maintenanceRepository.DeleteMaintenance(id);
     }
 
@@ -56,21 +64,34 @@ public class OperationsService(IMaintenanceRepository _maintenanceRepository, IS
 
     public async Task AddSupportTicket(SupportTicket supportTicket)
     {
+        _logger.LogInformation(
+            "Creating support ticket for passenger {PassengerId} with priority {Priority}.",
+            supportTicket.PassengerId,
+            supportTicket.Priority);
         await _supportTicketRepository.AddSupportTicket(supportTicket);
     }
 
     public async Task UpdateSupportTicketPriority(int id, SupportTicketPriority priority)
     {
+        _logger.LogInformation(
+            "Updating support ticket {SupportTicketId} priority to {Priority}.",
+            id,
+            priority);
         await _supportTicketRepository.UpdateSupportTicketPriority(id, priority);
     }
 
     public async Task UpdateSupportTicketStatus(int id, SupportTicketStatus status)
     {
+        _logger.LogInformation(
+            "Updating support ticket {SupportTicketId} status to {Status}.",
+            id,
+            status);
         await _supportTicketRepository.UpdateSupportTicketStatus(id, status);
     }
 
     public async Task DeleteSupportTicket(int id)
     {
+        _logger.LogInformation("Deleting support ticket with id {SupportTicketId}.", id);
         await _supportTicketRepository.DeleteSupportTicket(id);
 
     }

@@ -25,8 +25,8 @@ public class Payment
     public decimal Amount { get; set; }
     public PaymentCurrency Currency { get; set; }
     public PaymentStatus Status { get; set; }
-    public string BankTransactionReference { get; set; }
-    public DateTime PaidAt { get; set; }
+    public string? BankTransactionReference { get; set; }
+    public DateTime? PaidAt { get; set; }
     public string? AppliedDiscountCode { get; set; }
     // public DateTime ReceiptEmailSentAt { get; set; }
 }

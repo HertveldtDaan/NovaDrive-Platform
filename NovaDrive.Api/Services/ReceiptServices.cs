@@ -1,8 +1,9 @@
 #nullable enable
 
-using System.Net;
-using System.Net.Mail;
-using System.Text;
+using System.Globalization;
+using QuestPDF.Fluent;
+using QuestPDF.Helpers;
+using QuestPDF.Infrastructure;
 
 namespace NovaDrive.Api.Services;
 
@@ -11,62 +12,166 @@ public interface IPdfReceiptService
     byte[] BuildRideReceiptPdf(Ride ride, Payment payment, Passenger passenger);
 }
 
-public interface IReceiptEmailService
-{
-    Task SendRideReceipt(string toEmail, byte[] pdfBytes, string fileName);
-}
-
 public sealed class PdfReceiptService : IPdfReceiptService
 {
+    private static readonly CultureInfo BelgianCulture = CultureInfo.GetCultureInfo("nl-BE");
+
     public byte[] BuildRideReceiptPdf(Ride ride, Payment payment, Passenger passenger)
     {
-        // Minimal PDF content for receipt generation without extra dependencies.
-        var receiptText = $"Ride receipt\\nRideId: {ride.Id}\\nPassenger: {passenger.FullName}\\nFrom: {ride.PickupLocationLatitude}, {ride.PickupLocationLongitude}\\nTo: {ride.DestinationLocationLatitude}, {ride.DestinationLocationLongitude}\\nAmount: {payment.Amount} {payment.Currency}\\nStatus: {payment.Status}\\nRef: {payment.BankTransactionReference}\\nPaidAt: {payment.PaidAt:O}";
-        var escaped = receiptText.Replace("\\", "\\\\").Replace("(", "\\(").Replace(")", "\\)").Replace("\r\n", "\\n").Replace("\n", "\\n");
+        var rideDate = payment.PaidAt ?? DateTime.UtcNow.AddHours(2);
+        var passengerEmail = passenger.User?.Email;
+        var vehicleDescription = GetVehicleDescription(ride);
+        var routeDescription = $"{FormatCoordinate(ride.PickupLocationLatitude)}, {FormatCoordinate(ride.PickupLocationLongitude)} -> {FormatCoordinate(ride.DestinationLocationLatitude)}, {FormatCoordinate(ride.DestinationLocationLongitude)}";
 
-        var pdf = "%PDF-1.1\n" +
-                  "1 0 obj<< /Type /Catalog /Pages 2 0 R>>endobj\n" +
-                  "2 0 obj<< /Type /Pages /Kids [3 0 R] /Count 1>>endobj\n" +
-                  "3 0 obj<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>endobj\n" +
-                  $"4 0 obj<< /Length {escaped.Length + 32}>>stream\nBT /F1 10 Tf 50 740 Td ({escaped}) Tj ET\nendstream\nendobj\n" +
-                  "5 0 obj<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>endobj\n" +
-                  "xref\n0 6\n0000000000 65535 f \n" +
-                  "0000000010 00000 n \n0000000065 00000 n \n0000000122 00000 n \n0000000250 00000 n \n0000000000 00000 n \n" +
-                  "trailer<< /Size 6 /Root 1 0 R>>\nstartxref\n0\n%%EOF";
-
-        return Encoding.ASCII.GetBytes(pdf);
-    }
-}
-
-public sealed class ReceiptEmailService(IOptions<SmtpSettings> _smtpOptions) : IReceiptEmailService
-{
-    public async Task SendRideReceipt(string toEmail, byte[] pdfBytes, string fileName)
-    {
-        var smtp = _smtpOptions.Value;
-
-        if (string.IsNullOrWhiteSpace(smtp.Host) || string.IsNullOrWhiteSpace(smtp.FromEmail) || string.IsNullOrWhiteSpace(toEmail))
+        return Document.Create(container =>
         {
-            return;
+            container.Page(page =>
+            {
+                page.Size(PageSizes.A4);
+                page.Margin(32);
+                page.PageColor(Colors.White);
+                page.DefaultTextStyle(textStyle => textStyle.FontFamily("Helvetica").FontSize(10).FontColor(Colors.Grey.Darken4));
+
+                page.Header().Element(header =>
+                {
+                    header.PaddingBottom(12).BorderBottom(1).BorderColor(Colors.Grey.Lighten2).Element(container =>
+                    {
+                        container.Row(row =>
+                        {
+                            row.RelativeItem().Column(column =>
+                            {
+                                column.Item().Text("NovaDrive").FontSize(22).SemiBold().FontColor(Colors.Blue.Darken2);
+                                column.Item().Text("Ride receipt").FontSize(12).FontColor(Colors.Grey.Darken2);
+                            });
+
+                            row.ConstantItem(160).AlignRight().Column(column =>
+                            {
+                                column.Item().Text($"Receipt #{ride.Id}").SemiBold().FontSize(14);
+                                column.Item().Text(FormatDateTime(rideDate)).FontColor(Colors.Grey.Darken2);
+                            });
+                        });
+                    });
+                });
+
+                page.Content().PaddingVertical(20).Column(column =>
+                {
+                    column.Spacing(16);
+
+                    column.Item().Element(container => CreateSummaryBanner(container, payment));
+
+                    column.Item().Row(row =>
+                    {
+                        row.RelativeItem().Element(container => CreateDetailCard(container, "Passenger", new[]
+                        {
+                            ("Name", passenger.FullName),
+                            ("Email", passengerEmail ?? "N/A"),
+                            ("Passenger ID", passenger.Id.ToString())
+                        }));
+
+                        row.ConstantItem(12);
+
+                        row.RelativeItem().Element(container => CreateDetailCard(container, "Ride & Vehicle", new[]
+                        {
+                            ("Vehicle", vehicleDescription),
+                            ("Ride status", ride.Status.ToString()),
+                            ("Payment status", payment.Status.ToString())
+                        }));
+                    });
+
+                    column.Item().Element(container => CreateDetailCard(container, "Trip route", new[]
+                    {
+                        ("Pickup", FormatCoordinate(ride.PickupLocationLatitude) + ", " + FormatCoordinate(ride.PickupLocationLongitude)),
+                        ("Destination", FormatCoordinate(ride.DestinationLocationLatitude) + ", " + FormatCoordinate(ride.DestinationLocationLongitude)),
+                        ("Route", routeDescription)
+                    }));
+
+                    column.Item().Element(container => CreateDetailCard(container, "Payment", new[]
+                    {
+                        ("Amount", FormatMoney(payment.Amount)),
+                        ("Currency", payment.Currency.ToString()),
+                        ("Reference", string.IsNullOrWhiteSpace(payment.BankTransactionReference) ? "N/A" : payment.BankTransactionReference!),
+                        ("Applied discount", string.IsNullOrWhiteSpace(payment.AppliedDiscountCode) ? "None" : payment.AppliedDiscountCode!),
+                        ("Paid at", FormatDateTime(rideDate))
+                    }));
+
+                    column.Item().PaddingTop(6).Text("Thank you for riding with NovaDrive.").FontSize(10).FontColor(Colors.Grey.Darken1);
+                });
+
+                page.Footer().AlignCenter().Text(text =>
+                {
+                    text.Span("Generated on ").FontColor(Colors.Grey.Darken2);
+                    text.Span(FormatDateTime(DateTime.UtcNow.AddHours(2))).SemiBold();
+                });
+            });
+        }).GeneratePdf();
+    }
+
+    private static void CreateSummaryBanner(IContainer container, Payment payment)
+    {
+        container
+            .Background(Colors.Blue.Darken2)
+            .Padding(16)
+            .Row(row =>
+            {
+                row.RelativeItem().Column(column =>
+                {
+                    column.Item().Text("Payment summary").FontSize(13).SemiBold().FontColor(Colors.White);
+                    column.Item().Text($"Status: {payment.Status}").FontColor(Colors.White);
+                });
+
+                row.ConstantItem(140).AlignRight().Column(column =>
+                {
+                    column.Item().Text(FormatMoney(payment.Amount)).FontSize(18).SemiBold().FontColor(Colors.White);
+                    column.Item().Text(payment.Currency.ToString()).FontColor(Colors.White);
+                });
+            });
+    }
+
+    private static void CreateDetailCard(IContainer container, string title, IEnumerable<(string Label, string Value)> rows)
+    {
+        container
+            .Background(Colors.Grey.Lighten5)
+            .Border(1)
+            .BorderColor(Colors.Grey.Lighten2)
+            .Padding(14)
+            .Column(column =>
+            {
+                column.Spacing(8);
+                column.Item().Text(title).FontSize(12).SemiBold().FontColor(Colors.Blue.Darken2);
+
+                foreach (var (label, value) in rows)
+                {
+                    column.Item().Row(row =>
+                    {
+                        row.ConstantItem(110).Text(label).FontColor(Colors.Grey.Darken2);
+                        row.RelativeItem().Text(value).SemiBold();
+                    });
+                }
+            });
+    }
+
+    private static string GetVehicleDescription(Ride ride)
+    {
+        if (ride.Vehicle == null)
+        {
+            return "N/A";
         }
 
-        using var client = new SmtpClient(smtp.Host, smtp.Port)
-        {
-            EnableSsl = smtp.EnableSsl,
-            Credentials = string.IsNullOrWhiteSpace(smtp.Username)
-                ? CredentialCache.DefaultNetworkCredentials
-                : new NetworkCredential(smtp.Username, smtp.Password)
-        };
+        return $"{ride.Vehicle.VehicleType} - {ride.Vehicle.Model} ({ride.Vehicle.LicensePlate})";
+    }
 
-        using var message = new MailMessage
-        {
-            From = new MailAddress(smtp.FromEmail, smtp.FromName),
-            Subject = "NovaDrive - Ride receipt",
-            Body = "Your ride was completed. The receipt is attached as PDF."
-        };
+    private static string FormatCoordinate(double coordinate)
+    {
+        return coordinate.ToString("0.000000", BelgianCulture);
+    }
 
-        message.To.Add(toEmail);
-        message.Attachments.Add(new Attachment(new MemoryStream(pdfBytes), fileName, "application/pdf"));
+    private static string FormatDateTime(DateTime dateTime)
+    {
+        return dateTime.ToString("dd/MM/yyyy HH:mm", BelgianCulture);
+    }
 
-        await client.SendMailAsync(message);
+    private static string FormatMoney(decimal amount)
+    {
+        return amount.ToString("C2", BelgianCulture);
     }
 }

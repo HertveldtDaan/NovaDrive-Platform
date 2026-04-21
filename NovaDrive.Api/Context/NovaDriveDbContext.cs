@@ -18,8 +18,8 @@ public class NovaDriveDbContext : DbContext
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
-        // Unique index: User email
         modelBuilder.Entity<User>()
+            .ToTable("User")
             .HasIndex(u => u.Email)
             .IsUnique();
 
@@ -28,17 +28,24 @@ public class NovaDriveDbContext : DbContext
             .HasIndex(p => p.UserId)
             .IsUnique();
 
-        // One-to-One: User - Passenger
+        // One-to-One: User - Passenger profile
         modelBuilder.Entity<User>()
             .HasOne(u => u.PassengerProfile)
             .WithOne(p => p.User)
             .HasForeignKey<Passenger>(p => p.UserId)
             .OnDelete(DeleteBehavior.Cascade);
 
-        // Unique indexes: Vehicle linked user and identity fields
+        // Unique index: Vehicle linked user
         modelBuilder.Entity<Vehicle>()
             .HasIndex(v => v.UserId)
             .IsUnique();
+
+        // One-to-One: User - Vehicle
+        modelBuilder.Entity<Vehicle>()
+            .HasOne(v => v.User)
+            .WithOne(u => u.VehicleProfile)
+            .HasForeignKey<Vehicle>(v => v.UserId)
+            .OnDelete(DeleteBehavior.Cascade);
 
         modelBuilder.Entity<Vehicle>()
             .HasIndex(v => v.Vin)
@@ -47,13 +54,6 @@ public class NovaDriveDbContext : DbContext
         modelBuilder.Entity<Vehicle>()
             .HasIndex(v => v.LicensePlate)
             .IsUnique();
-
-        // One-to-One: User - Vehicle
-        modelBuilder.Entity<User>()
-            .HasOne(u => u.VehicleProfile)
-            .WithOne(v => v.User)
-            .HasForeignKey<Vehicle>(v => v.UserId)
-            .OnDelete(DeleteBehavior.Cascade);
 
         // Enum conversion: Vehicle type
         modelBuilder.Entity<Vehicle>()

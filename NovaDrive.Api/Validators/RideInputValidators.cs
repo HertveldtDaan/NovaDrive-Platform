@@ -42,19 +42,19 @@ public sealed class RideStatusUpdateInputRequestValidator : AbstractValidator<Ri
     {
         RuleFor(request => request.Status)
             .IsInEnum().WithMessage("Invalid ride status.");
+    }
+}
 
+public sealed class RidePayNowInputRequestValidator : AbstractValidator<RidePayNowInputRequest>
+{
+    public RidePayNowInputRequestValidator()
+    {
         RuleFor(request => request.Currency)
-            .NotNull().WithMessage("Currency is required when completing a ride.")
-            .When(request => request.Status == RideStatus.Completed);
-
-        RuleFor(request => request.PaymentStatus)
-            .NotNull().WithMessage("PaymentStatus is required when completing a ride.")
-            .When(request => request.Status == RideStatus.Completed);
+            .NotNull().WithMessage("Currency is required when paying for a ride.");
 
         RuleFor(request => request.BankTransactionReference)
-            .NotEmpty().WithMessage("BankTransactionReference is required when completing a ride.")
-            .MaximumLength(120).WithMessage("BankTransactionReference must be 120 characters or less.")
-            .When(request => request.Status == RideStatus.Completed);
+            .NotEmpty().WithMessage("BankTransactionReference is required when paying for a ride.")
+            .MaximumLength(120).WithMessage("BankTransactionReference must be 120 characters or less.");
 
         RuleFor(request => request.DiscountCode)
             .MaximumLength(50).WithMessage("DiscountCode must be 50 characters or less.")

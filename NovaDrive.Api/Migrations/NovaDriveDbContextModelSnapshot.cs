@@ -17,7 +17,7 @@ namespace NovaDrive.Api.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "9.0.0")
+                .HasAnnotation("ProductVersion", "10.0.4")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -131,15 +131,18 @@ namespace NovaDrive.Api.Migrations
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
                     b.Property<string>("FullName")
+                        .IsRequired()
                         .HasColumnType("text");
 
                     b.Property<string>("HomeAddress")
+                        .IsRequired()
                         .HasColumnType("text");
 
                     b.Property<int>("Points")
                         .HasColumnType("integer");
 
                     b.Property<string>("PreferredPaymentMethod")
+                        .IsRequired()
                         .HasColumnType("text");
 
                     b.Property<int>("UserId")
@@ -169,14 +172,13 @@ namespace NovaDrive.Api.Migrations
                         .HasColumnType("text");
 
                     b.Property<string>("BankTransactionReference")
-                        .IsRequired()
                         .HasColumnType("text");
 
                     b.Property<string>("Currency")
                         .IsRequired()
                         .HasColumnType("text");
 
-                    b.Property<DateTime>("PaidAt")
+                    b.Property<DateTime?>("PaidAt")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<int>("RideId")
@@ -307,7 +309,7 @@ namespace NovaDrive.Api.Migrations
                     b.HasIndex("Email")
                         .IsUnique();
 
-                    b.ToTable("Users");
+                    b.ToTable("User", (string)null);
                 });
 
             modelBuilder.Entity("NovaDrive.Api.Models.Vehicle", b =>
@@ -325,12 +327,14 @@ namespace NovaDrive.Api.Migrations
                         .HasColumnType("boolean");
 
                     b.Property<string>("LicensePlate")
+                        .IsRequired()
                         .HasColumnType("text");
 
                     b.Property<string>("Model")
+                        .IsRequired()
                         .HasColumnType("text");
 
-                    b.Property<int>("UserId")
+                    b.Property<int?>("UserId")
                         .HasColumnType("integer");
 
                     b.Property<string>("VehicleType")
@@ -338,6 +342,7 @@ namespace NovaDrive.Api.Migrations
                         .HasColumnType("text");
 
                     b.Property<string>("Vin")
+                        .IsRequired()
                         .HasColumnType("text");
 
                     b.HasKey("Id");
@@ -449,8 +454,7 @@ namespace NovaDrive.Api.Migrations
                     b.HasOne("NovaDrive.Api.Models.User", "User")
                         .WithOne("VehicleProfile")
                         .HasForeignKey("NovaDrive.Api.Models.Vehicle", "UserId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Cascade);
 
                     b.Navigation("User");
                 });

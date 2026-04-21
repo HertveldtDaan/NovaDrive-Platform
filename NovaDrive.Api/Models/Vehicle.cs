@@ -1,3 +1,5 @@
+#nullable enable
+
 namespace NovaDrive.Api.Models;
 
 public enum VehicleType
@@ -10,8 +12,8 @@ public enum VehicleType
 public class Vehicle
 {
     public int Id { get; set; }
-    public int UserId { get; set; }
-    public User User { get; set; }
+    public int? UserId { get; set; }
+    public User? User { get; set; }
     public string Vin { get; set; }
     public string LicensePlate { get; set; }
     public string Model { get; set; }

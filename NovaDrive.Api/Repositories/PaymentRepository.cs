@@ -6,6 +6,7 @@ public interface IPaymentRepository
 {
     Task<Payment?> GetPaymentByRideId(int rideId);
     Task AddPayment(Payment payment);
+    Task UpdatePayment(Payment payment);
 }
 
 public sealed class PaymentRepository(NovaDriveDbContext _context) : IPaymentRepository
@@ -18,6 +19,12 @@ public sealed class PaymentRepository(NovaDriveDbContext _context) : IPaymentRep
     public async Task AddPayment(Payment payment)
     {
         _context.Payments.Add(payment);
+        await _context.SaveChangesAsync();
+    }
+
+    public async Task UpdatePayment(Payment payment)
+    {
+        _context.Payments.Update(payment);
         await _context.SaveChangesAsync();
     }
 }

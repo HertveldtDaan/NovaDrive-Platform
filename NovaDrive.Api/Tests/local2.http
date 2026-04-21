@@ -1,0 +1,265 @@
+@baseUrl = http://localhost:5147
+
+@adminEmail = admin@novadrive.local
+@adminPassword = Admin123!
+
+@passengerEmail = passenger-{{$guid}}@novadrive.local
+@passengerPassword = Passenger123!
+@otherPassengerEmail = other-passenger-{{$guid}}@novadrive.local
+@otherPassengerPassword = Passenger123!
+
+@vehicleVin = VIN-{{$guid}}
+@vehiclePlate = ND-{{$timestamp}}
+
+### -----------------------------------------------------------------------------
+### NOVADRIVE FULL FLOW TEST FILE (AUTH + ROLES)
+### Run top-to-bottom once. Requests that depend on previous requests reference
+### named responses such as {{login_admin.response.body.$.accessToken}}.
+### -----------------------------------------------------------------------------
+
+### 0) Security hardening check: default Identity register should be blocked
+POST {{baseUrl}}/identity/register
+Content-Type: application/json
+
+{
+  "email": "blocked-{{$guid}}@novadrive.local",
+  "password": "Passenger123!"
+}
+
+### 1) Register passenger via custom endpoint (expected: 201)
+# @name register_passenger
+POST {{baseUrl}}/auth/register-passenger
+Content-Type: application/json
+
+{
+  "email": "{{passengerEmail}}",
+  "password": "{{passengerPassword}}",
+  "fullName": "Smoke Passenger",
+  "homeAddress": "Main Street 1",
+  "preferredPaymentMethod": "Card"
+}
+
+### 2) Login as passenger (captures bearer token)
+# Uses the actual email returned by register_passenger to avoid GUID mismatch.
+# @name login_passenger
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "{{register_passenger.response.body.$.email}}",
+  "password": "{{passengerPassword}}"
+}
+
+### 3) Login as admin (captures bearer token)
+# @name login_admin
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "{{adminEmail}}",
+  "password": "{{adminPassword}}"
+}
+
+### 4) Admin creates a vehicle
+# @name create_vehicle
+POST {{baseUrl}}/admin/vehicles
+Authorization: Bearer {{login_admin.response.body.$.accessToken}}
+Content-Type: application/json
+
+{
+  "vin": "{{vehicleVin}}",
+  "licensePlate": "{{vehiclePlate}}",
+  "model": "Tesla Model 6",
+  "vehicleType": "Standard",
+  "buildYear": 2026,
+  "isActive": true
+}
+
+### 5) Admin creates discount code (percentage)
+# @name create_discount_percentage
+POST {{baseUrl}}/admin/discount-codes
+Authorization: Bearer {{login_admin.response.body.$.accessToken}}
+Content-Type: application/json
+
+{
+  "code": "PERC{{$timestamp}}",
+  "type": "Percentage",
+  "value": 15.0,
+  "expiryDate": "2027-12-31T23:59:59Z",
+  "minimumRideValue": 10.0,
+  "active": true
+}
+
+### 6) Admin creates maintenance for created vehicle
+# @name create_maintenance
+POST {{baseUrl}}/admin/maintenances
+Authorization: Bearer {{login_admin.response.body.$.accessToken}}
+Content-Type: application/json
+
+{
+  "vehicleId": {{create_vehicle.response.body.$.id}},
+  "description": "Initial inspection",
+  "serviceDate": "2026-04-20T12:00:00Z",
+  "cost": 120.00,
+  "technicianName": "John Smith",
+  "nextServiceMileage": 50000
+}
+
+### 7) Passenger creates support ticket
+# @name create_ticket
+POST {{baseUrl}}/passenger/support-tickets
+Authorization: Bearer {{login_passenger.response.body.$.accessToken}}
+Content-Type: application/json
+
+{
+  "subject": "App issue",
+  "description": "The app disconnected during booking.",
+  "priority": "High",
+  "status": "Open"
+}
+
+### 8) Passenger reads own support ticket
+GET {{baseUrl}}/passenger/support-tickets/{{create_ticket.response.body.$.id}}
+Authorization: Bearer {{login_passenger.response.body.$.accessToken}}
+
+### 9) Admin updates support ticket status
+PUT {{baseUrl}}/admin/support-tickets/{{create_ticket.response.body.$.id}}/status?status=Resolved
+Authorization: Bearer {{login_admin.response.body.$.accessToken}}
+
+### 10) Passenger creates ride
+# NOTE: if this fails, check active vehicle telemetry prerequisites in your app logic.
+# @name create_ride
+POST {{baseUrl}}/passenger/rides
+Authorization: Bearer {{login_passenger.response.body.$.accessToken}}
+Content-Type: application/json
+
+{
+  "pickupLocationLatitude": 50.4267,
+  "pickupLocationLongitude": 3.2649,
+  "destinationLocationLatitude": 51.2093,
+  "destinationLocationLongitude": 3.2247
+}
+
+### 11) Passenger lists own rides
+GET {{baseUrl}}/passenger/rides
+Authorization: Bearer {{login_passenger.response.body.$.accessToken}}
+
+### 11b) Check which vehicle is assigned to this ride
+# IMPORTANT:
+# - Ride gets assigned automatically to the closest active vehicle.
+# - The status endpoint below automatically uses this assigned vehicle.
+GET {{baseUrl}}/passenger/rides/{{create_ride.response.body.$.id}}
+Authorization: Bearer {{login_passenger.response.body.$.accessToken}}
+
+### 12) Passenger/app sets ride status to InProgress
+# Backend automatically authorizes using the ride's assigned vehicle.
+PUT {{baseUrl}}/passenger/rides/{{create_ride.response.body.$.id}}/status
+Authorization: Bearer {{login_passenger.response.body.$.accessToken}}
+Content-Type: application/json
+
+{
+  "status": "InProgress"
+}
+
+### 13) Passenger/app completes ride and creates temporary pending payment
+PUT {{baseUrl}}/passenger/rides/{{create_ride.response.body.$.id}}/status
+Authorization: Bearer {{login_passenger.response.body.$.accessToken}}
+Content-Type: application/json
+
+{
+  "status": "Completed"
+}
+
+### 14) Passenger reads completed ride with pending temporary payment
+GET {{baseUrl}}/passenger/rides/{{create_ride.response.body.$.id}}
+Authorization: Bearer {{login_passenger.response.body.$.accessToken}}
+
+### 15) Passenger pays now with currency, bank reference, and optional discount code
+POST {{baseUrl}}/passenger/rides/{{create_ride.response.body.$.id}}/pay-now
+Authorization: Bearer {{login_passenger.response.body.$.accessToken}}
+Content-Type: application/json
+
+{
+  "currency": "EUR",
+  "bankTransactionReference": "BANK-TX-{{$timestamp}}",
+  "discountCode": "{{create_discount_percentage.response.body.$.code}}"
+}
+
+### 15b) Register second passenger for ownership-negative test
+# @name register_other_passenger
+POST {{baseUrl}}/auth/register-passenger
+Content-Type: application/json
+
+{
+  "email": "{{otherPassengerEmail}}",
+  "password": "{{otherPassengerPassword}}",
+  "fullName": "Other Passenger",
+  "homeAddress": "Second Street 9",
+  "preferredPaymentMethod": "Card"
+}
+
+### 15c) Login second passenger
+# @name login_other_passenger
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "{{register_other_passenger.response.body.$.email}}",
+  "password": "{{otherPassengerPassword}}"
+}
+
+### 15d) Non-owner passenger attempts pay-now on someone else's ride (expected: 403 Forbidden)
+POST {{baseUrl}}/passenger/rides/{{create_ride.response.body.$.id}}/pay-now
+Authorization: Bearer {{login_other_passenger.response.body.$.accessToken}}
+Content-Type: application/json
+
+{
+  "currency": "EUR",
+  "bankTransactionReference": "BANK-TX-NONOWNER-{{$timestamp}}",
+  "discountCode": "{{create_discount_percentage.response.body.$.code}}"
+}
+
+### 16) Passenger tries to cancel completed/paid ride (should fail validation)
+PUT {{baseUrl}}/passenger/rides/{{create_ride.response.body.$.id}}/cancel
+Authorization: Bearer {{login_passenger.response.body.$.accessToken}}
+
+### 17) Admin reads all users (admin-only legacy endpoint)
+GET {{baseUrl}}/admin/users
+Authorization: Bearer {{login_admin.response.body.$.accessToken}}
+
+### 18) Admin reads all maintenances
+GET {{baseUrl}}/admin/maintenances
+Authorization: Bearer {{login_admin.response.body.$.accessToken}}
+
+### 19) Passenger fetches active vehicle IDs
+GET {{baseUrl}}/admin/vehicles/active-ids
+Authorization: Bearer {{login_passenger.response.body.$.accessToken}}
+
+### 20) Admin reads all discount codes
+GET {{baseUrl}}/admin/discount-codes
+Authorization: Bearer {{login_admin.response.body.$.accessToken}}
+
+### 21) Admin pulse telemetry query (admin-only)
+GET {{baseUrl}}/pulse/telemetry/{{create_vehicle.response.body.$.id}}?count=10
+Authorization: Bearer {{login_admin.response.body.$.accessToken}}
+
+### 22) GraphQL query with passenger auth
+POST {{baseUrl}}/graphql
+Authorization: Bearer {{login_passenger.response.body.$.accessToken}}
+Content-Type: application/json
+
+{
+  "query": "query { vehicles(order: { model: ASC }) { id vin licensePlate model vehicleType buildYear isActive } }"
+}
+
+### 23) GraphQL filtered query with admin auth
+POST {{baseUrl}}/graphql
+Authorization: Bearer {{login_admin.response.body.$.accessToken}}
+Content-Type: application/json
+
+{
+  "query": "query { vehicles(where: { isActive: { eq: true } }) { id model vehicleType isActive } }"
+}
+
+### 24) Unauthorized check: admin endpoint without token should fail
+GET {{baseUrl}}/admin/maintenances

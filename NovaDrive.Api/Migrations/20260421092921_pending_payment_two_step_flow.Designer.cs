@@ -12,15 +12,15 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace NovaDrive.Api.Migrations
 {
     [DbContext(typeof(NovaDriveDbContext))]
-    [Migration("20260418121215_AddDiscountCodingSupport")]
-    partial class AddDiscountCodingSupport
+    [Migration("20260421092921_pending_payment_two_step_flow")]
+    partial class pending_payment_two_step_flow
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "9.0.0")
+                .HasAnnotation("ProductVersion", "10.0.4")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -134,15 +134,18 @@ namespace NovaDrive.Api.Migrations
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
                     b.Property<string>("FullName")
+                        .IsRequired()
                         .HasColumnType("text");
 
                     b.Property<string>("HomeAddress")
+                        .IsRequired()
                         .HasColumnType("text");
 
                     b.Property<int>("Points")
                         .HasColumnType("integer");
 
                     b.Property<string>("PreferredPaymentMethod")
+                        .IsRequired()
                         .HasColumnType("text");
 
                     b.Property<int>("UserId")
@@ -168,6 +171,9 @@ namespace NovaDrive.Api.Migrations
                         .HasPrecision(10, 2)
                         .HasColumnType("numeric(10,2)");
 
+                    b.Property<string>("AppliedDiscountCode")
+                        .HasColumnType("text");
+
                     b.Property<string>("BankTransactionReference")
                         .HasColumnType("text");
 
@@ -175,7 +181,7 @@ namespace NovaDrive.Api.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
-                    b.Property<DateTime>("PaidAt")
+                    b.Property<DateTime?>("PaidAt")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<int>("RideId")
@@ -306,7 +312,7 @@ namespace NovaDrive.Api.Migrations
                     b.HasIndex("Email")
                         .IsUnique();
 
-                    b.ToTable("Users");
+                    b.ToTable("User", (string)null);
                 });
 
             modelBuilder.Entity("NovaDrive.Api.Models.Vehicle", b =>
@@ -317,6 +323,15 @@ namespace NovaDrive.Api.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
+                    b.Property<DateTime>("ApiKeyCreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ApiKeyHash")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime?>("ApiKeyLastUsedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<int>("BuildYear")
                         .HasColumnType("integer");
 
@@ -324,12 +339,14 @@ namespace NovaDrive.Api.Migrations
                         .HasColumnType("boolean");
 
                     b.Property<string>("LicensePlate")
+                        .IsRequired()
                         .HasColumnType("text");
 
                     b.Property<string>("Model")
+                        .IsRequired()
                         .HasColumnType("text");
 
-                    b.Property<int>("UserId")
+                    b.Property<int?>("UserId")
                         .HasColumnType("integer");
 
                     b.Property<string>("VehicleType")
@@ -337,9 +354,13 @@ namespace NovaDrive.Api.Migrations
                         .HasColumnType("text");
 
                     b.Property<string>("Vin")
+                        .IsRequired()
                         .HasColumnType("text");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("ApiKeyHash")
+                        .IsUnique();
 
                     b.HasIndex("LicensePlate")
                         .IsUnique();
@@ -448,8 +469,7 @@ namespace NovaDrive.Api.Migrations
                     b.HasOne("NovaDrive.Api.Models.User", "User")
                         .WithOne("VehicleProfile")
                         .HasForeignKey("NovaDrive.Api.Models.Vehicle", "UserId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Cascade);
 
                     b.Navigation("User");
                 });

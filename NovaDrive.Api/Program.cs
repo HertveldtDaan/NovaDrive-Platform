@@ -1,6 +1,25 @@
 #nullable enable
 
+using Microsoft.AspNetCore.Authentication.BearerToken;
+using Serilog;
+using Serilog.Events;
+
+QuestPDF.Settings.License = QuestPDF.Infrastructure.LicenseType.Community;
+
 var builder = WebApplication.CreateBuilder(args);
+
+builder.Host.UseSerilog((context, services, configuration) =>
+{
+    configuration
+        .ReadFrom.Configuration(context.Configuration)
+        .ReadFrom.Services(services)
+        .Enrich.FromLogContext()
+        .MinimumLevel.Information()
+        .MinimumLevel.Override("Microsoft", LogEventLevel.Warning)
+        .MinimumLevel.Override("Microsoft.AspNetCore", LogEventLevel.Warning)
+        .WriteTo.Console()
+        .WriteTo.File("logs/novadrive-.log", rollingInterval: RollingInterval.Day, retainedFileCountLimit: 7);
+});
 
 // Separate ports for local development:
 // - REST + SignalR over HTTP/1
@@ -25,12 +44,12 @@ builder.Services.ConfigureHttpJsonOptions(options =>
 
 builder.Services.Configure<DatabaseSettings>(
     builder.Configuration.GetSection("ConnectionStrings"));
-builder.Services.Configure<SmtpSettings>(
-    builder.Configuration.GetSection("Smtp"));
 builder.Services.Configure<MongoSettings>(
     builder.Configuration.GetSection("Mongo"));
 builder.Services.Configure<PricingSettings>(
     builder.Configuration.GetSection("Pricing"));
+builder.Services.Configure<SecuritySeedSettings>(
+    builder.Configuration.GetSection("SecuritySeed"));
 
 // enable automapper
 builder.Services.AddAutoMapper(cfg => cfg.AddProfile<NovaDrive.Api.Mappings.MappingProfile>());
@@ -54,6 +73,23 @@ builder.Services.AddSingleton(serviceProvider =>
 });
 builder.Services.AddGrpc();
 builder.Services.AddSignalR();
+builder.Services.AddAuthentication(options =>
+{
+    options.DefaultAuthenticateScheme = BearerTokenDefaults.AuthenticationScheme;
+    options.DefaultChallengeScheme = BearerTokenDefaults.AuthenticationScheme;
+})
+    .AddBearerToken(BearerTokenDefaults.AuthenticationScheme, options =>
+    {
+        options.BearerTokenExpiration = TimeSpan.FromMinutes(60);
+        options.RefreshTokenExpiration = TimeSpan.FromDays(7);
+    });
+
+builder.Services.AddAuthorization(options =>
+{
+    options.AddPolicy("AdminOnly", policy => policy.RequireRole("Admin"));
+    options.AddPolicy("PassengerOnly", policy => policy.RequireRole("Passenger"));
+    options.AddPolicy("PassengerOrAdmin", policy => policy.RequireRole("Passenger", "Admin"));
+});
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("PulseCors", corsPolicyBuilder =>
@@ -65,6 +101,14 @@ builder.Services.AddCors(options =>
             .AllowCredentials();
     });
 });
+builder.Services
+    .AddGraphQLServer()
+    .AddQueryType<VehicleQueries>()
+    .AddType<VehicleGraphQLType>()
+    .AddType<VehicleTypeGraphQLType>()
+    .AddFiltering()
+    .AddSorting()
+    .AddProjections();
 // register repositories
 builder.Services.AddScoped<IUserRepository, UserRepository>();
 builder.Services.AddScoped<IMaintenanceRepository, MaintenanceRepository>();
@@ -80,24 +124,214 @@ builder.Services.AddScoped<IOperationsService, OperationsService>();
 builder.Services.AddScoped<IRideService, RideService>();
 builder.Services.AddScoped<IPricingCalculationService, PricingCalculationService>();
 builder.Services.AddScoped<IPdfReceiptService, PdfReceiptService>();
-builder.Services.AddScoped<IReceiptEmailService, ReceiptEmailService>();
+builder.Services.AddScoped<ISecuritySeeder, SecuritySeeder>();
+builder.Services.AddSingleton<IPasswordHasher<User>, PasswordHasher<User>>();
 builder.Services.AddScoped<PulseGrpcService>();
 
 var app = builder.Build();
+app.UseSerilogRequestLogging(options =>
+{
+    options.MessageTemplate = "HTTP {RequestMethod} {RequestPath} responded {StatusCode} in {Elapsed:0.0000} ms";
+});
 app.UseCors("PulseCors");
+app.UseAuthentication();
+app.UseAuthorization();
+
+var authRoutes = app.MapGroup("/auth");
+var adminRoutes = app.MapGroup("/admin");
+var passengerRoutes = app.MapGroup("/passenger");
+
+authRoutes.MapPost("/login", LoginAsync);
+
+using (var scope = app.Services.CreateScope())
+{
+    var seeder = scope.ServiceProvider.GetRequiredService<ISecuritySeeder>();
+    app.Logger.LogInformation("Running security seed process.");
+    try
+    {
+        await seeder.SeedAsync();
+        app.Logger.LogInformation("Security seed process completed.");
+    }
+    catch (Exception ex)
+    {
+        app.Logger.LogError(ex, "Security seed process failed.");
+        throw;
+    }
+}
+
+static async Task<Passenger?> GetAuthenticatedPassengerAsync(ClaimsPrincipal principal, NovaDriveDbContext dbContext)
+{
+    var userIdClaim = principal.FindFirstValue(ClaimTypes.NameIdentifier);
+    if (!int.TryParse(userIdClaim, out var userId))
+    {
+        return null;
+    }
+
+    return await dbContext.Passengers
+        .AsNoTracking()
+        .FirstOrDefaultAsync(passenger => passenger.UserId == userId);
+}
+
+app.MapPost("/auth/register-passenger", async (
+    RegisterPassengerRequest request,
+    IPasswordHasher<User> passwordHasher,
+    NovaDriveDbContext dbContext) =>
+{
+    var email = request.Email.Trim().ToLowerInvariant();
+    if (string.IsNullOrWhiteSpace(email) || string.IsNullOrWhiteSpace(request.Password))
+    {
+        return Results.BadRequest(new { message = "Email and password are required." });
+    }
+
+    var existing = await dbContext.Users.AnyAsync(user => user.Email == email);
+    if (existing)
+    {
+        return Results.BadRequest(new { message = "Email is already in use." });
+    }
+
+    var user = new User
+    {
+        Email = email,
+        Role = UserRole.Passenger,
+        LastLoginAt = DateTime.UtcNow,
+        CreatedAt = DateTime.UtcNow
+    };
+
+    user.PasswordHash = passwordHasher.HashPassword(user, request.Password);
+
+    dbContext.Users.Add(user);
+    await dbContext.SaveChangesAsync();
+
+    var passenger = new Passenger
+    {
+        UserId = user.Id,
+        FullName = request.FullName,
+        HomeAddress = request.HomeAddress,
+        PreferredPaymentMethod = request.PreferredPaymentMethod,
+        Points = 0
+    };
+
+    dbContext.Passengers.Add(passenger);
+    await dbContext.SaveChangesAsync();
+
+    return Results.Created($"/passengers/{passenger.Id}", new
+    {
+        passenger.Id,
+        passenger.FullName,
+        passenger.HomeAddress,
+        passenger.PreferredPaymentMethod,
+        user.Email
+    });
+});
+
+static async Task<IResult> LoginAsync(
+    LoginRequest request,
+    NovaDriveDbContext dbContext,
+    IPasswordHasher<User> passwordHasher)
+{
+    var email = request.Email.Trim().ToLowerInvariant();
+    if (string.IsNullOrWhiteSpace(email) || string.IsNullOrWhiteSpace(request.Password))
+    {
+        return Results.BadRequest(new { message = "Email and password are required." });
+    }
+
+    var user = await dbContext.Users.FirstOrDefaultAsync(u => u.Email == email);
+    if (user == null)
+    {
+        return Results.Unauthorized();
+    }
+
+    var verificationResult = passwordHasher.VerifyHashedPassword(user, user.PasswordHash, request.Password);
+    if (verificationResult == PasswordVerificationResult.Failed)
+    {
+        return Results.Unauthorized();
+    }
+
+    user.LastLoginAt = DateTime.UtcNow;
+    await dbContext.SaveChangesAsync();
+
+    var claims = new List<Claim>
+    {
+        new(ClaimTypes.NameIdentifier, user.Id.ToString()),
+        new(ClaimTypes.Email, user.Email),
+        new(ClaimTypes.Role, user.Role.ToString())
+    };
+
+    var principal = new ClaimsPrincipal(
+        new ClaimsIdentity(claims, BearerTokenDefaults.AuthenticationScheme));
+
+    return TypedResults.SignIn(
+        principal,
+        authenticationScheme: BearerTokenDefaults.AuthenticationScheme);
+}
+
+app.MapPost("/auth/login", LoginAsync);
+
+adminRoutes.MapPost("/vehicles", async (
+    AdminVehicleCreateRequest request,
+    NovaDriveDbContext dbContext,
+    IPasswordHasher<User> passwordHasher) =>
+{
+    if (await dbContext.Vehicles.AnyAsync(vehicle => vehicle.Vin == request.Vin))
+    {
+        return Results.BadRequest(new { message = "Vehicle VIN already exists." });
+    }
+
+    if (await dbContext.Vehicles.AnyAsync(vehicle => vehicle.LicensePlate == request.LicensePlate))
+    {
+        return Results.BadRequest(new { message = "Vehicle license plate already exists." });
+    }
+
+    var vehicleUser = new User
+    {
+        Email = $"vehicle-{request.Vin.ToLowerInvariant()}@novadrive.local",
+        Role = UserRole.Vehicle,
+        LastLoginAt = DateTime.UtcNow,
+        CreatedAt = DateTime.UtcNow
+    };
+
+    vehicleUser.PasswordHash = passwordHasher.HashPassword(vehicleUser, $"Vehicle-{Guid.NewGuid():N}!");
+
+    var vehicle = new Vehicle
+    {
+        User = vehicleUser,
+        Vin = request.Vin,
+        LicensePlate = request.LicensePlate,
+        Model = request.Model,
+        VehicleType = request.VehicleType,
+        BuildYear = request.BuildYear,
+        IsActive = request.IsActive
+    };
+
+    dbContext.Users.Add(vehicleUser);
+    dbContext.Vehicles.Add(vehicle);
+    await dbContext.SaveChangesAsync();
+
+    return Results.Created($"/admin/vehicles/{vehicle.Id}", new AdminVehicleCreateResponse
+    {
+        Id = vehicle.Id,
+        Vin = vehicle.Vin,
+        LicensePlate = vehicle.LicensePlate,
+        Model = vehicle.Model,
+        VehicleType = vehicle.VehicleType,
+        BuildYear = vehicle.BuildYear,
+        IsActive = vehicle.IsActive
+    });
+}).RequireAuthorization("AdminOnly");
 
 // ----------------------- Endpoints for Users ------------------------------------------
 
-app.MapGet("/users", async (IUserService userService) =>
-    Results.Ok(await userService.GetAllUsers()));
+adminRoutes.MapGet("/users", async (IUserService userService) =>
+    Results.Ok(await userService.GetAllUsers()))
+    .RequireAuthorization("AdminOnly");
 
-app.MapGet("/users/{id:int}", async (int id, IUserService userService) =>
+adminRoutes.MapGet("/users/{id:int}", async (int id, IUserService userService) =>
 {
     var user = await userService.GetUserById(id);
     return user == null ? Results.NotFound($"User with id {id} was not found.") : Results.Ok(user);
-});
+}).RequireAuthorization("AdminOnly");
 
-app.MapPost("/users", async (UserInputRequest request, IUserService userService) =>
+adminRoutes.MapPost("/users", async (UserInputRequest request, IUserService userService) =>
 {
     try
     {
@@ -118,9 +352,9 @@ app.MapPost("/users", async (UserInputRequest request, IUserService userService)
             errors
         });
     }
-});
+}).RequireAuthorization("AdminOnly");
 
-app.MapPut("/users/{id:int}", async (int id, UserInputRequest request, IUserService userService) =>
+adminRoutes.MapPut("/users/{id:int}", async (int id, UserInputRequest request, IUserService userService) =>
 {
     request.Id = id;
 
@@ -143,15 +377,15 @@ app.MapPut("/users/{id:int}", async (int id, UserInputRequest request, IUserServ
             errors
         });
     }
-});
+}).RequireAuthorization("AdminOnly");
 
-app.MapDelete("/users/{id:int}", async (int id, IUserService userService) =>
+adminRoutes.MapDelete("/users/{id:int}", async (int id, IUserService userService) =>
 {
     var deleted = await userService.DeleteUser(id);
     return deleted ? Results.NoContent() : Results.NotFound($"User with id {id} was not found.");
-});
+}).RequireAuthorization("AdminOnly");
 
-app.MapGet("/vehicles/active-ids", async (NovaDriveDbContext dbContext) =>
+adminRoutes.MapGet("/vehicles/active-ids", async (NovaDriveDbContext dbContext) =>
 {
     var activeVehicleIds = await dbContext.Vehicles
         .AsNoTracking()
@@ -161,28 +395,44 @@ app.MapGet("/vehicles/active-ids", async (NovaDriveDbContext dbContext) =>
         .ToListAsync();
 
     return Results.Ok(activeVehicleIds);
-});
+}).RequireAuthorization("PassengerOrAdmin");
 
 
 // ----------------------- Endpoints for Maintenance ------------------------------------------
 
-app.MapGet("/maintenances", async (IMaintenanceRepository maintenanceRepository, IMapper mapper) =>
+adminRoutes.MapGet("/maintenances", async (IMaintenanceRepository maintenanceRepository, IMapper mapper) =>
 {
     var maintenances = await maintenanceRepository.GetAllMaintenances();
     var response = mapper.Map<ICollection<MaintenanceResponse>>(maintenances);
     return Results.Ok(response);
-});
+}).RequireAuthorization("AdminOnly");
 
-app.MapGet("/maintenances/{id:int}", async (int id, IMaintenanceRepository maintenanceRepository, IMapper mapper) =>
+adminRoutes.MapGet("/maintenances/{id:int}", async (int id, IMaintenanceRepository maintenanceRepository, IMapper mapper) =>
 {
     var maintenance = await maintenanceRepository.GetMaintenanceById(id);
     return maintenance == null
         ? Results.NotFound($"Maintenance with id {id} was not found.")
         : Results.Ok(mapper.Map<MaintenanceResponse>(maintenance));
-});
+}).RequireAuthorization("AdminOnly");
 
-app.MapPost("/maintenances", async (MaintenanceInputRequest request, IMaintenanceRepository maintenanceRepository, IMapper mapper) =>
+adminRoutes.MapPost("/maintenances", async (MaintenanceInputRequest request, IMaintenanceRepository maintenanceRepository, IMapper mapper, IValidator<MaintenanceInputRequest> validator) =>
 {
+    var validationResult = await validator.ValidateAsync(request);
+    if (!validationResult.IsValid)
+    {
+        var errors = validationResult.Errors.Select(error => new
+        {
+            field = error.PropertyName,
+            message = error.ErrorMessage
+        });
+
+        return Results.BadRequest(new
+        {
+            message = "Invalid maintenance data.",
+            errors
+        });
+    }
+
     try
     {
         var maintenance = mapper.Map<Maintenance>(request);
@@ -202,34 +452,70 @@ app.MapPost("/maintenances", async (MaintenanceInputRequest request, IMaintenanc
             message = exception.Message
         });
     }
-});
+}).RequireAuthorization("AdminOnly");
 
-app.MapDelete("/maintenances/{id:int}", async (int id, IMaintenanceRepository maintenanceRepository) =>
+adminRoutes.MapDelete("/maintenances/{id:int}", async (int id, IMaintenanceRepository maintenanceRepository) =>
 {
     await maintenanceRepository.DeleteMaintenance(id);
     return Results.NoContent();
-});
+}).RequireAuthorization("AdminOnly");
 
 
 // ----------------------- Endpoints for Support Tickets ------------------------------------------
 
-app.MapGet("/support-tickets", async (ISupportTicketRepository supportTicketRepository, IMapper mapper) =>
+adminRoutes.MapGet("/support-tickets", async (ISupportTicketRepository supportTicketRepository, IMapper mapper) =>
 {
     var supportTickets = await supportTicketRepository.GetAllSupportTickets();
     var response = mapper.Map<ICollection<SupportTicketResponse>>(supportTickets);
     return Results.Ok(response);
-});
+}).RequireAuthorization("AdminOnly");
 
-app.MapGet("/support-tickets/{id:int}", async (int id, ISupportTicketRepository supportTicketRepository, IMapper mapper) =>
+app.MapGet("/support-tickets/{id:int}", async (int id, ClaimsPrincipal principal, ISupportTicketRepository supportTicketRepository, NovaDriveDbContext dbContext, IMapper mapper) =>
 {
     var supportTicket = await supportTicketRepository.GetSupportTicketById(id);
-    return supportTicket == null
-        ? Results.NotFound($"Support ticket with id {id} was not found.")
-        : Results.Ok(mapper.Map<SupportTicketResponse>(supportTicket));
-});
+    if (supportTicket == null)
+    {
+        return Results.NotFound($"Support ticket with id {id} was not found.");
+    }
 
-app.MapPost("/support-tickets", async (SupportTicketInputRequest request, ISupportTicketRepository supportTicketRepository, IMapper mapper) =>
+    if (!principal.IsInRole("Admin"))
+    {
+        var passenger = await GetAuthenticatedPassengerAsync(principal, dbContext);
+        if (passenger == null || supportTicket.PassengerId != passenger.Id)
+        {
+            return Results.Forbid();
+        }
+    }
+
+    return Results.Ok(mapper.Map<SupportTicketResponse>(supportTicket));
+}).RequireAuthorization("PassengerOrAdmin");
+
+app.MapPost("/support-tickets", async (SupportTicketInputRequest request, ClaimsPrincipal principal, ISupportTicketRepository supportTicketRepository, NovaDriveDbContext dbContext, IMapper mapper, IValidator<SupportTicketInputRequest> validator) =>
 {
+    var passenger = await GetAuthenticatedPassengerAsync(principal, dbContext);
+    if (passenger == null)
+    {
+        return Results.Forbid();
+    }
+
+    request.PassengerId = passenger.Id;
+
+    var validationResult = await validator.ValidateAsync(request);
+    if (!validationResult.IsValid)
+    {
+        var errors = validationResult.Errors.Select(error => new
+        {
+            field = error.PropertyName,
+            message = error.ErrorMessage
+        });
+
+        return Results.BadRequest(new
+        {
+            message = "Invalid support ticket data.",
+            errors
+        });
+    }
+
     try
     {
         var supportTicket = mapper.Map<SupportTicket>(request);
@@ -248,50 +534,118 @@ app.MapPost("/support-tickets", async (SupportTicketInputRequest request, ISuppo
             message = exception.Message
         });
     }
-});
+}).RequireAuthorization("PassengerOnly");
 
-app.MapPut("/support-tickets/{id:int}/priority", async (int id, SupportTicketPriority priority, ISupportTicketRepository supportTicketRepository, IMapper mapper) =>
+adminRoutes.MapPut("/support-tickets/{id:int}/priority", async (int id, SupportTicketPriority priority, ISupportTicketRepository supportTicketRepository, IMapper mapper, IValidator<SupportTicketPriority> validator) =>
 {
+    var validationResult = await validator.ValidateAsync(priority);
+    if (!validationResult.IsValid)
+    {
+        var errors = validationResult.Errors.Select(error => new
+        {
+            field = error.PropertyName,
+            message = error.ErrorMessage
+        });
+
+        return Results.BadRequest(new
+        {
+            message = "Invalid support ticket priority.",
+            errors
+        });
+    }
+
     await supportTicketRepository.UpdateSupportTicketPriority(id, priority);
     var updatedSupportTicket = await supportTicketRepository.GetSupportTicketById(id);
     return updatedSupportTicket == null
         ? Results.NotFound($"Support ticket with id {id} was not found.")
     : Results.Ok(mapper.Map<SupportTicketResponse>(updatedSupportTicket));
-});
+}).RequireAuthorization("AdminOnly");
 
-app.MapPut("/support-tickets/{id:int}/status", async (int id, SupportTicketStatus status, ISupportTicketRepository supportTicketRepository, IMapper mapper) =>
+adminRoutes.MapPut("/support-tickets/{id:int}/status", async (int id, SupportTicketStatus status, ISupportTicketRepository supportTicketRepository, IMapper mapper, IValidator<SupportTicketStatus> validator) =>
 {
+    var validationResult = await validator.ValidateAsync(status);
+    if (!validationResult.IsValid)
+    {
+        var errors = validationResult.Errors.Select(error => new
+        {
+            field = error.PropertyName,
+            message = error.ErrorMessage
+        });
+
+        return Results.BadRequest(new
+        {
+            message = "Invalid support ticket status.",
+            errors
+        });
+    }
+
     await supportTicketRepository.UpdateSupportTicketStatus(id, status);
     var updatedSupportTicket = await supportTicketRepository.GetSupportTicketById(id);
     return updatedSupportTicket == null
         ? Results.NotFound($"Support ticket with id {id} was not found.")
     : Results.Ok(mapper.Map<SupportTicketResponse>(updatedSupportTicket));
-});
+}).RequireAuthorization("AdminOnly");
 
-app.MapDelete("/support-tickets/{id:int}", async (int id, ISupportTicketRepository supportTicketRepository) =>
+adminRoutes.MapDelete("/support-tickets/{id:int}", async (int id, ISupportTicketRepository supportTicketRepository) =>
 {
     await supportTicketRepository.DeleteSupportTicket(id);
     return Results.NoContent();
-});
+}).RequireAuthorization("AdminOnly");
 
 
 // ---------------------------- Endpoints for Rides ---------------------------------------------------------
 
-app.MapGet("/rides", async (IRideService rideService) =>
-    Results.Ok(await rideService.GetAllRides()));
+passengerRoutes.MapGet("/rides", async (ClaimsPrincipal principal, NovaDriveDbContext dbContext, IRideService rideService) =>
+{
+    var rides = await rideService.GetAllRides();
+    if (principal.IsInRole("Admin"))
+    {
+        return Results.Ok(rides);
+    }
 
-app.MapGet("/rides/{id:int}", async (int id, IRideService rideService) =>
+    var passenger = await GetAuthenticatedPassengerAsync(principal, dbContext);
+    if (passenger == null)
+    {
+        return Results.Forbid();
+    }
+
+    return Results.Ok(rides.Where(ride => ride.PassengerId == passenger.Id));
+}).RequireAuthorization("PassengerOrAdmin");
+
+passengerRoutes.MapGet("/rides/{id:int}", async (int id, ClaimsPrincipal principal, NovaDriveDbContext dbContext, IRideService rideService) =>
 {
     var ride = await rideService.GetRideById(id);
-    return ride == null ? Results.NotFound($"Ride with id {id} was not found.") : Results.Ok(ride);
-});
+    if (ride == null)
+    {
+        return Results.NotFound($"Ride with id {id} was not found.");
+    }
 
-app.MapPost("/rides", async (RideRequestInputRequest request, IRideService rideService) =>
+    if (!principal.IsInRole("Admin"))
+    {
+        var passenger = await GetAuthenticatedPassengerAsync(principal, dbContext);
+        if (passenger == null || ride.PassengerId != passenger.Id)
+        {
+            return Results.Forbid();
+        }
+    }
+
+    return Results.Ok(ride);
+}).RequireAuthorization("PassengerOrAdmin");
+
+passengerRoutes.MapPost("/rides", async (RideRequestInputRequest request, ClaimsPrincipal principal, NovaDriveDbContext dbContext, IRideService rideService) =>
 {
+    var passenger = await GetAuthenticatedPassengerAsync(principal, dbContext);
+    if (passenger == null)
+    {
+        return Results.Forbid();
+    }
+
+    request.PassengerId = passenger.Id;
+
     try
     {
         var ride = await rideService.RequestRide(request);
-        return Results.Created($"/rides/{ride.Id}", ride);
+        return Results.Created($"/passenger/rides/{ride.Id}", ride);
     }
     catch (ValidationException exception)
     {
@@ -314,43 +668,111 @@ app.MapPost("/rides", async (RideRequestInputRequest request, IRideService rideS
             message = exception.Message
         });
     }
-});
+}).RequireAuthorization("PassengerOnly");
 
-// app.MapPut("/private/rides/{id:int}/assign-vehicle", async (int id, AssignVehicleInputRequest request, IRideService rideService) =>
-// {
-//     try
-//     {
-//         var ride = await rideService.AssignVehicle(id, request);
-//         return ride == null ? Results.NotFound($"Ride with id {id} was not found.") : Results.Ok(ride);
-//     }
-//     catch (ValidationException exception)
-//     {
-//         var errors = exception.Errors.Select(error => new
-//         {
-//             field = error.PropertyName,
-//             message = error.ErrorMessage
-//         });
-
-//         return Results.BadRequest(new
-//         {
-//             message = exception.Message,
-//             errors
-//         });
-//     }
-//     catch (KeyNotFoundException exception)
-//     {
-//         return Results.BadRequest(new
-//         {
-//             message = exception.Message
-//         });
-//     }
-// });
-
-app.MapPut("/private/rides/{id:int}/status", async (int id, RideStatusUpdateInputRequest request, IRideService rideService) =>
+passengerRoutes.MapPut("/rides/{id:int}/status", async (int id, RideStatusUpdateInputRequest request, ClaimsPrincipal principal, NovaDriveDbContext dbContext, IRideService rideService) =>
 {
+    var ride = await rideService.GetRideById(id);
+    if (ride == null)
+    {
+        return Results.NotFound($"Ride with id {id} was not found.");
+    }
+
+    if (!principal.IsInRole("Admin"))
+    {
+        var passenger = await GetAuthenticatedPassengerAsync(principal, dbContext);
+        if (passenger == null || ride.PassengerId != passenger.Id)
+        {
+            return Results.Forbid();
+        }
+    }
+
     try
     {
-        var ride = await rideService.UpdateRideStatus(id, request);
+        var updatedRide = await rideService.UpdateRideStatus(id, request, ride.VehicleId);
+        return updatedRide == null ? Results.NotFound($"Ride with id {id} was not found.") : Results.Ok(updatedRide);
+    }
+    catch (ValidationException exception)
+    {
+        var errors = exception.Errors.Select(error => new
+        {
+            field = error.PropertyName,
+            message = error.ErrorMessage
+        });
+
+        return Results.BadRequest(new
+        {
+            message = exception.Message,
+            errors
+        });
+    }
+}).RequireAuthorization("PassengerOrAdmin");
+
+passengerRoutes.MapPut("/rides/{id:int}/cancel", async (int id, ClaimsPrincipal principal, NovaDriveDbContext dbContext, IRideService rideService) =>
+{
+    var ride = await rideService.GetRideById(id);
+    if (ride == null)
+    {
+        return Results.NotFound($"Ride with id {id} was not found.");
+    }
+
+    if (!principal.IsInRole("Admin"))
+    {
+        var passenger = await GetAuthenticatedPassengerAsync(principal, dbContext);
+        if (passenger == null || ride.PassengerId != passenger.Id)
+        {
+            return Results.Forbid();
+        }
+    }
+
+    var request = new RideStatusUpdateInputRequest
+    {
+        Status = RideStatus.Cancelled
+    };
+
+    try
+    {
+        var updatedRide = await rideService.UpdateRideStatus(id, request);
+        return updatedRide == null ? Results.NotFound($"Ride with id {id} was not found.") : Results.Ok(updatedRide);
+    }
+    catch (ValidationException exception)
+    {
+        var errors = exception.Errors.Select(error => new
+        {
+            field = error.PropertyName,
+            message = error.ErrorMessage
+        });
+
+        return Results.BadRequest(new
+        {
+            message = exception.Message,
+            errors
+        });
+    }
+}).RequireAuthorization("PassengerOrAdmin");
+
+passengerRoutes.MapPost("/rides/{id:int}/pay-now", async (int id, RidePayNowInputRequest request, ClaimsPrincipal principal, NovaDriveDbContext dbContext, IRideService rideService) =>
+{
+    var passenger = await GetAuthenticatedPassengerAsync(principal, dbContext);
+    if (passenger == null)
+    {
+        return Results.Forbid();
+    }
+
+    var existingRide = await rideService.GetRideById(id);
+    if (existingRide == null)
+    {
+        return Results.NotFound($"Ride with id {id} was not found.");
+    }
+
+    if (existingRide.PassengerId != passenger.Id)
+    {
+        return Results.Forbid();
+    }
+
+    try
+    {
+        var ride = await rideService.PayRideNow(id, request);
         return ride == null ? Results.NotFound($"Ride with id {id} was not found.") : Results.Ok(ride);
     }
     catch (ValidationException exception)
@@ -367,11 +789,9 @@ app.MapPut("/private/rides/{id:int}/status", async (int id, RideStatusUpdateInpu
             errors
         });
     }
-});
+}).RequireAuthorization("PassengerOnly");
 
-// ---------------------------- Endpoints for Discount Codes (Private) ---------------------------------------------
-
-app.MapGet("/private/discount-codes", async (IDiscountCodeRepository discountCodeRepository) =>
+adminRoutes.MapGet("/discount-codes", async (IDiscountCodeRepository discountCodeRepository) =>
 {
     var discountCodes = await discountCodeRepository.GetAllAsync();
     var response = discountCodes.Select(discountCode => new DiscountCodeResponse
@@ -386,9 +806,9 @@ app.MapGet("/private/discount-codes", async (IDiscountCodeRepository discountCod
     });
 
     return Results.Ok(response);
-});
+}).RequireAuthorization("AdminOnly");
 
-app.MapPost("/private/discount-codes", async (DiscountCodeInputRequest request, IDiscountCodeRepository discountCodeRepository, IValidator<DiscountCodeInputRequest> validator) =>
+adminRoutes.MapPost("/discount-codes", async (DiscountCodeInputRequest request, IDiscountCodeRepository discountCodeRepository, IValidator<DiscountCodeInputRequest> validator) =>
 {
     var validationResult = await validator.ValidateAsync(request);
     if (!validationResult.IsValid)
@@ -437,18 +857,18 @@ app.MapPost("/private/discount-codes", async (DiscountCodeInputRequest request, 
         Active = discountCode.Active
     };
 
-    return Results.Created($"/private/discount-codes/{discountCode.Id}", response);
-});
+    return Results.Created($"/admin/discount-codes/{discountCode.Id}", response);
+}).RequireAuthorization("AdminOnly");
 
-app.MapDelete("/private/discount-codes/{id:int}", async (int id, IDiscountCodeRepository discountCodeRepository) =>
+adminRoutes.MapDelete("/discount-codes/{id:int}", async (int id, IDiscountCodeRepository discountCodeRepository) =>
 {
     var deleted = await discountCodeRepository.DeleteAsync(id);
     return deleted ? Results.NoContent() : Results.NotFound($"Discount code with id {id} was not found.");
-});
+}).RequireAuthorization("AdminOnly");
 
 // ---------------------------- Endpoints for Pulse ---------------------------------------------------------
 
-app.MapGet("/pulse/telemetry/{vehicleId}", async (string vehicleId, int? count, IPulseTelemetryRepository telemetryRepository, CancellationToken cancellationToken) =>
+adminRoutes.MapGet("/pulse/telemetry/{vehicleId}", async (string vehicleId, int? count, IPulseTelemetryRepository telemetryRepository, CancellationToken cancellationToken) =>
 {
     if (string.IsNullOrWhiteSpace(vehicleId))
     {
@@ -475,9 +895,9 @@ app.MapGet("/pulse/telemetry/{vehicleId}", async (string vehicleId, int? count, 
         .ToList();
 
     return Results.Ok(response);
-});
+}).RequireAuthorization("AdminOnly");
 
-app.MapGet("/pulse/diagnostics/{vehicleId}", async (string vehicleId, int? count, IPulseDiagnosticRepository diagnosticRepository, CancellationToken cancellationToken) =>
+adminRoutes.MapGet("/pulse/diagnostics/{vehicleId}", async (string vehicleId, int? count, IPulseDiagnosticRepository diagnosticRepository, CancellationToken cancellationToken) =>
 {
     if (string.IsNullOrWhiteSpace(vehicleId))
     {
@@ -503,9 +923,9 @@ app.MapGet("/pulse/diagnostics/{vehicleId}", async (string vehicleId, int? count
         .ToList();
 
     return Results.Ok(response);
-});
+}).RequireAuthorization("AdminOnly");
 
-app.MapGet("/pulse/snapshot/{vehicleId}", async (string vehicleId, int? recentCount, IPulseTelemetryRepository telemetryRepository, IPulseDiagnosticRepository diagnosticRepository, CancellationToken cancellationToken) =>
+adminRoutes.MapGet("/pulse/snapshot/{vehicleId}", async (string vehicleId, int? recentCount, IPulseTelemetryRepository telemetryRepository, IPulseDiagnosticRepository diagnosticRepository, CancellationToken cancellationToken) =>
 {
     if (string.IsNullOrWhiteSpace(vehicleId))
     {
@@ -555,10 +975,11 @@ app.MapGet("/pulse/snapshot/{vehicleId}", async (string vehicleId, int? recentCo
     };
 
     return Results.Ok(snapshot);
-});
+}).RequireAuthorization("AdminOnly");
 
 app.MapGrpcService<PulseGrpcService>();
 app.MapHub<PulseHub>("/pulse-hub");
+app.MapGraphQL("/graphql").RequireAuthorization("PassengerOrAdmin");
 
 
 app.Run();

@@ -23,7 +23,7 @@ public class UserRepository(NovaDriveDbContext _context) : IUserRepository
 {
     public async Task<ICollection<User>> GetAllUsers()
     {
-        return await _context.Users
+        return await _context.Set<User>()
             .AsNoTracking()
             .Include(u => u.PassengerProfile)
             .Include(u => u.VehicleProfile)
@@ -33,7 +33,7 @@ public class UserRepository(NovaDriveDbContext _context) : IUserRepository
 
     public async Task<User?> GetUserById(int id)
     {
-        return await _context.Users
+        return await _context.Set<User>()
             .AsNoTracking()
             .Include(u => u.PassengerProfile)
             .Include(u => u.VehicleProfile)
@@ -42,7 +42,7 @@ public class UserRepository(NovaDriveDbContext _context) : IUserRepository
 
     public async Task<User?> GetUserForUpdate(int id)
     {
-        return await _context.Users.FirstOrDefaultAsync(u => u.Id == id);
+        return await _context.Set<User>().FirstOrDefaultAsync(u => u.Id == id);
     }
 
     public async Task<Passenger?> GetPassengerByUserId(int userId)
@@ -57,13 +57,13 @@ public class UserRepository(NovaDriveDbContext _context) : IUserRepository
 
     public async Task AddUser(User user)
     {
-        _context.Users.Add(user);
+        _context.Set<User>().Add(user);
         await _context.SaveChangesAsync();
     }
 
     public async Task UpdateUser(User user)
     {
-        _context.Users.Update(user);
+        _context.Set<User>().Update(user);
         await _context.SaveChangesAsync();
     }
 
@@ -93,7 +93,7 @@ public class UserRepository(NovaDriveDbContext _context) : IUserRepository
 
     public async Task RemoveUser(User user)
     {
-        _context.Users.Remove(user);
+        _context.Set<User>().Remove(user);
         await _context.SaveChangesAsync();
     }
 

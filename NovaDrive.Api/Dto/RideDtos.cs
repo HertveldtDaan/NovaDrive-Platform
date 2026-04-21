@@ -19,10 +19,12 @@ public sealed class AssignVehicleInputRequest
 public sealed class RideStatusUpdateInputRequest
 {
     public RideStatus Status { get; set; }
+}
+
+public sealed class RidePayNowInputRequest
+{
     public PaymentCurrency? Currency { get; set; }
-    public PaymentStatus? PaymentStatus { get; set; }
     public string? BankTransactionReference { get; set; }
-    public DateTime? PaidAt { get; set; }
     public string? DiscountCode { get; set; }
 }
 
@@ -49,7 +51,7 @@ public sealed class PaymentResponse
     public decimal Amount { get; set; }
     public PaymentCurrency Currency { get; set; }
     public PaymentStatus Status { get; set; }
-    public string BankTransactionReference { get; set; } = string.Empty;
-    public DateTime PaidAt { get; set; }
+    public string? BankTransactionReference { get; set; }
+    public DateTime? PaidAt { get; set; }
     public string? AppliedDiscountCode { get; set; }
 }

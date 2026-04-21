@@ -8,7 +8,8 @@ public interface IRideService
     Task<RideResponse?> GetRideById(int id);
     Task<RideResponse> RequestRide(RideRequestInputRequest request);
     Task<RideResponse?> AssignVehicle(int rideId, AssignVehicleInputRequest request);
-    Task<RideResponse?> UpdateRideStatus(int rideId, RideStatusUpdateInputRequest request);
+    Task<RideResponse?> UpdateRideStatus(int rideId, RideStatusUpdateInputRequest request, int? authorizedVehicleId = null);
+    Task<RideResponse?> PayRideNow(int rideId, RidePayNowInputRequest request);
 }
 
 public sealed class RideService(
@@ -19,11 +20,13 @@ public sealed class RideService(
     IDiscountCodeRepository _discountCodeRepository,
     IPricingCalculationService _pricingService,
     IPdfReceiptService _pdfReceiptService,
-    IReceiptEmailService _receiptEmailService,
+    IHostEnvironment _hostEnvironment,
+    ILogger<RideService> _logger,
     IMapper _mapper,
     IValidator<RideRequestInputRequest> _rideRequestValidator,
     IValidator<AssignVehicleInputRequest> _assignVehicleValidator,
-    IValidator<RideStatusUpdateInputRequest> _rideStatusValidator) : IRideService
+    IValidator<RideStatusUpdateInputRequest> _rideStatusValidator,
+    IValidator<RidePayNowInputRequest> _ridePayNowValidator) : IRideService
 {
     public async Task<ICollection<RideResponse>> GetAllRides()
     {
@@ -75,6 +78,7 @@ public sealed class RideService(
         };
 
         await _rideRepository.AddRide(ride);
+        await _rideRepository.SetVehicleActiveState(vehicle.Id, false);
 
         var createdRide = await _rideRepository.GetRideById(ride.Id) ?? ride;
         return _mapper.Map<RideResponse>(createdRide);
@@ -94,6 +98,11 @@ public sealed class RideService(
             return null;
         }
 
+        if (ride.VehicleId == request.VehicleId)
+        {
+            return _mapper.Map<RideResponse>(ride);
+        }
+
         var vehicle = await _rideRepository.GetVehicleById(request.VehicleId);
         if (vehicle == null)
         {
@@ -108,8 +117,16 @@ public sealed class RideService(
             });
         }
 
+        var previousVehicleId = ride.VehicleId;
         ride.VehicleId = request.VehicleId;
+
         await _rideRepository.UpdateRide(ride);
+        await _rideRepository.SetVehicleActiveState(request.VehicleId, false);
+
+        if (previousVehicleId != request.VehicleId)
+        {
+            await _rideRepository.SetVehicleActiveState(previousVehicleId, true);
+        }
 
         return _mapper.Map<RideResponse>(ride);
     }
@@ -168,7 +185,7 @@ public sealed class RideService(
 
     private static double DegreesToRadians(double degrees) => degrees * Math.PI / 180d;
 
-    public async Task<RideResponse?> UpdateRideStatus(int rideId, RideStatusUpdateInputRequest request)
+    public async Task<RideResponse?> UpdateRideStatus(int rideId, RideStatusUpdateInputRequest request, int? authorizedVehicleId = null)
     {
         var validationResult = await _rideStatusValidator.ValidateAsync(request);
         if (!validationResult.IsValid)
@@ -180,6 +197,14 @@ public sealed class RideService(
         if (ride == null)
         {
             return null;
+        }
+
+        if (authorizedVehicleId.HasValue && ride.VehicleId != authorizedVehicleId.Value)
+        {
+            throw new ValidationException("Invalid vehicle authorization.", new[]
+            {
+                new FluentValidation.Results.ValidationFailure(nameof(authorizedVehicleId), "The provided vehicle API key is not allowed to update this ride.")
+            });
         }
 
         if (ride.Status is RideStatus.Completed or RideStatus.Cancelled)
@@ -209,6 +234,17 @@ public sealed class RideService(
         {
             ride.CompletedAt = DateTime.UtcNow.AddHours(2);
 
+            var rideVehicle = ride.Vehicle ?? await _rideRepository.GetVehicleById(ride.VehicleId);
+            if (rideVehicle == null)
+            {
+                throw new ValidationException("Invalid ride state.", new[]
+                {
+                    new FluentValidation.Results.ValidationFailure(nameof(ride.VehicleId), "Vehicle for this ride could not be loaded.")
+                });
+            }
+
+            await _rideRepository.SetVehicleActiveState(rideVehicle.Id, true);
+
             var existingPayment = await _paymentRepository.GetPaymentByRideId(ride.Id);
             if (existingPayment != null)
             {
@@ -218,7 +254,6 @@ public sealed class RideService(
                 });
             }
 
-            // === Dynamic Pricing Calculation ===
             var pricingRequest = new PricingCalculationRequest
             {
                 RideId = ride.Id,
@@ -232,59 +267,165 @@ public sealed class RideService(
                 StartedAt = ride.StartedAt,
                 CompletedAt = ride.CompletedAt,
                 PassengerLoyaltyPoints = ride.Passenger?.Points ?? 0,
-                DiscountCode = request.DiscountCode,
-                RequestedCurrency = request.Currency!.Value
+                DiscountCode = null,
+                RequestedCurrency = PaymentCurrency.EUR
             };
 
-            var pricingResult = await _pricingService.CalculateRidePricingAsync(pricingRequest, ride.Vehicle.VehicleType);
+            var pricingResult = await _pricingService.CalculateRidePricingAsync(pricingRequest, rideVehicle.VehicleType);
 
-            // === Create Payment with Calculated Amount ===
             var payment = new Payment
             {
                 RideId = ride.Id,
                 Amount = pricingResult.FinalAmount,
-                Currency = pricingResult.FinalCurrency,
-                Status = request.PaymentStatus!.Value,
-                BankTransactionReference = request.BankTransactionReference!,
-                PaidAt = request.PaidAt ?? DateTime.UtcNow.AddHours(2),
-                AppliedDiscountCode = pricingResult.AppliedDiscountCode
+                Currency = PaymentCurrency.EUR,
+                Status = PaymentStatus.Pending,
+                BankTransactionReference = null,
+                PaidAt = null,
+                AppliedDiscountCode = null
             };
 
             await _paymentRepository.AddPayment(payment);
             ride.Payment = payment;
 
-            // === Persist Discount Code Usage ===
-            if (!string.IsNullOrWhiteSpace(pricingResult.AppliedDiscountCode))
-            {
-                var discountCode = await _discountCodeRepository.GetByCodeAsync(pricingResult.AppliedDiscountCode);
-                if (discountCode != null)
-                {
-                    var usage = new DiscountCodeUsage
-                    {
-                        DiscountCodeId = discountCode.Id,
-                        PassengerId = ride.PassengerId,
-                        RideId = ride.Id,
-                        UsedAt = DateTime.UtcNow
-                    };
-                    await _discountCodeRepository.AddUsageAsync(usage);
-                }
-            }
+            _logger.LogInformation(
+                "Temporary payment created for ride {RideId}. PassengerId: {PassengerId}, TempAmount: {TempAmount}, Currency: {Currency}, CreatedAt: {CreatedAt}.",
+                ride.Id,
+                ride.PassengerId,
+                payment.Amount,
+                payment.Currency,
+                DateTime.UtcNow.AddHours(2));
+        }
 
-            // === Deduct Loyalty Points ===
-            if (pricingResult.LoyaltyPointsConsumed > 0)
-            {
-                await _userRepository.DeductPassengerPointsAsync(ride.PassengerId, pricingResult.LoyaltyPointsConsumed);
-            }
-
-            // === Send Receipt ===
-            if (payment.Status == PaymentStatus.Succeeded && ride.Passenger?.User?.Email is { Length: > 0 } passengerEmail)
-            {
-                var receiptPdf = _pdfReceiptService.BuildRideReceiptPdf(ride, payment, ride.Passenger);
-                await _receiptEmailService.SendRideReceipt(passengerEmail, receiptPdf, $"ride-{ride.Id}-receipt.pdf");
-            }
+        if (request.Status == RideStatus.Cancelled && ride.Vehicle != null)
+        {
+            await _rideRepository.SetVehicleActiveState(ride.Vehicle.Id, true);
         }
 
         await _rideRepository.UpdateRide(ride);
+
+        return _mapper.Map<RideResponse>(ride);
+    }
+
+    public async Task<RideResponse?> PayRideNow(int rideId, RidePayNowInputRequest request)
+    {
+        var validationResult = await _ridePayNowValidator.ValidateAsync(request);
+        if (!validationResult.IsValid)
+        {
+            throw new ValidationException("Invalid ride pay-now data.", validationResult.Errors);
+        }
+
+        var ride = await _rideRepository.GetRideById(rideId);
+        if (ride == null)
+        {
+            return null;
+        }
+
+        if (ride.Status != RideStatus.Completed)
+        {
+            throw new ValidationException("Invalid ride status transition.", new[]
+            {
+                new FluentValidation.Results.ValidationFailure(nameof(ride.Status), "Ride must be completed before payment can be finalized.")
+            });
+        }
+
+        var rideVehicle = ride.Vehicle ?? await _rideRepository.GetVehicleById(ride.VehicleId);
+        if (rideVehicle == null)
+        {
+            throw new ValidationException("Invalid ride state.", new[]
+            {
+                new FluentValidation.Results.ValidationFailure(nameof(ride.VehicleId), "Vehicle for this ride could not be loaded.")
+            });
+        }
+
+        var payment = await _paymentRepository.GetPaymentByRideId(ride.Id);
+        if (payment == null)
+        {
+            throw new ValidationException("Invalid payment state.", new[]
+            {
+                new FluentValidation.Results.ValidationFailure(nameof(rideId), "No payment exists for this ride.")
+            });
+        }
+
+        if (payment.Status != PaymentStatus.Pending)
+        {
+            throw new ValidationException("Invalid payment state.", new[]
+            {
+                new FluentValidation.Results.ValidationFailure(nameof(payment.Status), "Only pending payments can be paid now.")
+            });
+        }
+
+        var pricingRequest = new PricingCalculationRequest
+        {
+            RideId = ride.Id,
+            PassengerId = ride.PassengerId,
+            VehicleId = ride.VehicleId,
+            PickupLatitude = ride.PickupLocationLatitude,
+            PickupLongitude = ride.PickupLocationLongitude,
+            DestinationLatitude = ride.DestinationLocationLatitude,
+            DestinationLongitude = ride.DestinationLocationLongitude,
+            RequestedAt = ride.RequestedAt,
+            StartedAt = ride.StartedAt,
+            CompletedAt = ride.CompletedAt,
+            PassengerLoyaltyPoints = ride.Passenger?.Points ?? 0,
+            DiscountCode = request.DiscountCode,
+            RequestedCurrency = request.Currency!.Value
+        };
+
+        var pricingResult = await _pricingService.CalculateRidePricingAsync(pricingRequest, rideVehicle.VehicleType);
+
+        payment.Amount = pricingResult.FinalAmount;
+        payment.Currency = pricingResult.FinalCurrency;
+        payment.Status = PaymentStatus.Succeeded;
+        payment.BankTransactionReference = request.BankTransactionReference;
+        payment.PaidAt = DateTime.UtcNow.AddHours(2);
+        payment.AppliedDiscountCode = pricingResult.AppliedDiscountCode;
+
+        await _paymentRepository.UpdatePayment(payment);
+        ride.Payment = payment;
+
+        if (!string.IsNullOrWhiteSpace(pricingResult.AppliedDiscountCode))
+        {
+            var discountCode = await _discountCodeRepository.GetByCodeAsync(pricingResult.AppliedDiscountCode);
+            if (discountCode != null)
+            {
+                var usage = new DiscountCodeUsage
+                {
+                    DiscountCodeId = discountCode.Id,
+                    PassengerId = ride.PassengerId,
+                    RideId = ride.Id,
+                    UsedAt = DateTime.UtcNow
+                };
+                await _discountCodeRepository.AddUsageAsync(usage);
+            }
+        }
+
+        if (pricingResult.LoyaltyPointsConsumed > 0)
+        {
+            await _userRepository.DeductPassengerPointsAsync(ride.PassengerId, pricingResult.LoyaltyPointsConsumed);
+        }
+
+        if (ride.Passenger == null)
+        {
+            _logger.LogWarning("Skipping receipt PDF save for ride {RideId} because passenger data is missing.", ride.Id);
+            return _mapper.Map<RideResponse>(ride);
+        }
+
+        try
+        {
+            var receiptPdf = _pdfReceiptService.BuildRideReceiptPdf(ride, payment, ride.Passenger);
+            var receiptsDirectory = Path.Combine(_hostEnvironment.ContentRootPath, "Pdf_payments");
+            Directory.CreateDirectory(receiptsDirectory);
+
+            var receiptFileName = $"ride-{ride.Id}-receipt--{DateTime.UtcNow.AddHours(2):dd-MM-yyyy-HH'h'mm}.pdf";
+            var receiptFilePath = Path.Combine(receiptsDirectory, receiptFileName);
+
+            await File.WriteAllBytesAsync(receiptFilePath, receiptPdf);
+            _logger.LogInformation("Saved receipt PDF for ride {RideId} to {ReceiptPath}.", ride.Id, receiptFilePath);
+        }
+        catch (Exception exception)
+        {
+            _logger.LogError(exception, "Failed to save receipt PDF for ride {RideId}.", ride.Id);
+        }
 
         return _mapper.Map<RideResponse>(ride);
     }
