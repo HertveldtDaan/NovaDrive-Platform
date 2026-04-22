@@ -36,6 +36,7 @@ interface GraphQlResponse {
 const VEHICLES_QUERY = `query {
   vehicles(order: { model: ASC }) {
     id
+    vin
     licensePlate
     model
     vehicleType
@@ -144,6 +145,11 @@ export default function AdminVehiclesPage() {
                 <Button type="submit" className="w-full" disabled={createMutation.isPending}>
                   {createMutation.isPending ? "Creating..." : "Create Vehicle"}
                 </Button>
+                {createMutation.isError && (
+                  <div className="mt-2 rounded bg-destructive/10 p-2 text-sm text-destructive border border-destructive/20 text-center">
+                    {String(createMutation.error)}
+                  </div>
+                )}
               </form>
             </CardContent>
           </Card>

@@ -28,6 +28,7 @@ interface GraphQlResponse {
 const VEHICLES_QUERY = `query {
   vehicles(order: { model: ASC }) {
     id
+    vin
     licensePlate
     model
     vehicleType
@@ -71,6 +72,7 @@ export default function PassengerVehiclesPage() {
               <Table>
                 <TableHeader>
                   <TableRow>
+                    <TableHead>VIN</TableHead>
                     <TableHead>License Plate</TableHead>
                     <TableHead>Model</TableHead>
                     <TableHead>Type</TableHead>
@@ -81,6 +83,7 @@ export default function PassengerVehiclesPage() {
                 <TableBody>
                   {vehicles.map((vehicle) => (
                     <TableRow key={vehicle.id}>
+                      <TableCell className="font-mono text-xs">{vehicle.vin}</TableCell>
                       <TableCell className="font-medium">{vehicle.licensePlate}</TableCell>
                       <TableCell>{vehicle.model}</TableCell>
                       <TableCell>

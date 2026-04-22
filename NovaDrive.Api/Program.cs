@@ -428,7 +428,7 @@ adminRoutes.MapGet("/maintenances/{id:int}", async (int id, IMaintenanceReposito
         : Results.Ok(mapper.Map<MaintenanceResponse>(maintenance));
 }).RequireAuthorization("AdminOnly");
 
-adminRoutes.MapPost("/maintenances", async (MaintenanceInputRequest request, NovaDriveDbContext dbContext, IMaintenanceRepository maintenanceRepository, IMapper mapper, IValidator<MaintenanceInputRequest> validator) =>
+adminRoutes.MapPost("/maintenances", async (MaintenanceInputRequest request, IMaintenanceRepository maintenanceRepository, IMapper mapper, IValidator<MaintenanceInputRequest> validator) =>
 {
     var validationResult = await validator.ValidateAsync(request);
     if (!validationResult.IsValid)
@@ -448,12 +448,6 @@ adminRoutes.MapPost("/maintenances", async (MaintenanceInputRequest request, Nov
 
     try
     {
-        var vehicleExists = await dbContext.Vehicles.AnyAsync(v => v.Id == request.VehicleId);
-        if (!vehicleExists)
-        {
-            return Results.NotFound(new { message = $"Vehicle with id {request.VehicleId} was not found." });
-        }
-
         var maintenance = mapper.Map<Maintenance>(request);
 
         await maintenanceRepository.AddMaintenance(maintenance);
