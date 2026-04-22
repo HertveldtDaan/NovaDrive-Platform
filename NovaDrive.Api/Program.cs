@@ -224,6 +224,15 @@ app.MapPost("/auth/register-passenger", async (
     });
 });
 
+app.MapGet("/auth/me", (ClaimsPrincipal principal) =>
+{
+    var id = principal.FindFirstValue(ClaimTypes.NameIdentifier);
+    var email = principal.FindFirstValue(ClaimTypes.Email);
+    var role = principal.FindFirstValue(ClaimTypes.Role);
+
+    return Results.Ok(new { id, email, role });
+}).RequireAuthorization();
+
 static async Task<IResult> LoginAsync(
     LoginRequest request,
     NovaDriveDbContext dbContext,
@@ -265,7 +274,6 @@ static async Task<IResult> LoginAsync(
         authenticationScheme: BearerTokenDefaults.AuthenticationScheme);
 }
 
-app.MapPost("/auth/login", LoginAsync);
 
 adminRoutes.MapPost("/vehicles", async (
     AdminVehicleCreateRequest request,
