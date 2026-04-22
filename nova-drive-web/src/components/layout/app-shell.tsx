@@ -11,6 +11,7 @@ const passengerNav = [
   { href: "/passenger", label: "Overview", icon: CarFront },
   { href: "/passenger/rides", label: "Rides", icon: Waves },
   { href: "/passenger/support", label: "Support", icon: Ticket },
+  { href: "/passenger/vehicles", label: "Vehicles", icon: CarFront },
 ];
 
 const adminNav = [
@@ -20,8 +21,7 @@ const adminNav = [
   { href: "/admin/maintenance", label: "Maintenance", icon: Wrench },
   { href: "/admin/support-tickets", label: "Support", icon: Ticket },
   { href: "/admin/discount-codes", label: "Discounts", icon: Ticket },
-  { href: "/admin/graphql", label: "GraphQL", icon: GitBranch },
-  { href: "/admin/monitoring", label: "Pulse", icon: Waves },
+  { href: "/admin/monitoring", label: "Monitoring", icon: Waves },
 ];
 
 export function AppShell({ children, title }: { children: React.ReactNode; title: string }) {

@@ -36,7 +36,7 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
   });
 
   const contentType = response.headers.get("content-type") ?? "";
-  const isJson = contentType.includes("application/json");
+  const isJson = contentType.includes("application/json") || contentType.includes("json");
   const payload = isJson ? await response.json() : await response.text();
 
   if (!response.ok) {

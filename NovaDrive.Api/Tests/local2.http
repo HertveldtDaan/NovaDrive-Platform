@@ -243,18 +243,16 @@ Authorization: Bearer {{login_admin.response.body.$.accessToken}}
 GET {{baseUrl}}/pulse/telemetry/{{create_vehicle.response.body.$.id}}?count=10
 Authorization: Bearer {{login_admin.response.body.$.accessToken}}
 
-### 22) GraphQL query with passenger auth
+### 22) GraphQL query
 POST {{baseUrl}}/graphql
-Authorization: Bearer {{login_passenger.response.body.$.accessToken}}
 Content-Type: application/json
 
 {
-  "query": "query { vehicles(order: { model: ASC }) { id vin licensePlate model vehicleType buildYear isActive } }"
+  "query": "query { vehicles(order: { model: ASC }) { id licensePlate model vehicleType buildYear isActive } }"
 }
 
-### 23) GraphQL filtered query with admin auth
+### 23) GraphQL filtered query
 POST {{baseUrl}}/graphql
-Authorization: Bearer {{login_admin.response.body.$.accessToken}}
 Content-Type: application/json
 
 {

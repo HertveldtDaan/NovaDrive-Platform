@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
 import { apiClient } from "@/lib/api-client";
@@ -27,6 +28,7 @@ export default function PassengerRidesPage() {
   const [pickupLng, setPickupLng] = useState(String(defaultPickup.lng));
   const [destinationLat, setDestinationLat] = useState(String(defaultDestination.lat));
   const [destinationLng, setDestinationLng] = useState(String(defaultDestination.lng));
+  const [vehicleType, setVehicleType] = useState<"Standard" | "Van" | "Luxury">("Standard");
   const [nextMapSelection, setNextMapSelection] = useState<"pickup" | "destination">("pickup");
   const [selectedRideId, setSelectedRideId] = useState<number | null>(null);
   const [discountCode, setDiscountCode] = useState("");
@@ -50,6 +52,7 @@ export default function PassengerRidesPage() {
         pickupLocationLongitude: Number(pickupLng),
         destinationLocationLatitude: Number(destinationLat),
         destinationLocationLongitude: Number(destinationLng),
+        vehicleType
       }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["rides"] }),
   });
@@ -121,6 +124,20 @@ export default function PassengerRidesPage() {
                   </div>
                 </div>
 
+                <div className="space-y-2">
+                  <Label>Requested Vehicle Type</Label>
+                  <Select value={vehicleType} onValueChange={(val: any) => setVehicleType(val)}>
+                    <SelectTrigger>
+                      <SelectValue placeholder="Select Vehicle Type" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="Standard">Standard (Base Price 1x)</SelectItem>
+                      <SelectItem value="Van">Van (Multiplier 1.5x)</SelectItem>
+                      <SelectItem value="Luxury">Luxury (Multiplier 2.2x)</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+
                 <RideMap
                   pickup={[Number(pickupLat) || defaultPickup.lat, Number(pickupLng) || defaultPickup.lng]}
                   destination={[
@@ -155,6 +172,11 @@ export default function PassengerRidesPage() {
                 <Button className="w-full" disabled={createRideMutation.isPending} type="submit">
                   {createRideMutation.isPending ? "Submitting..." : "Create Ride"}
                 </Button>
+                {createRideMutation.isError && (
+                  <div className="mt-2 rounded bg-destructive/10 p-2 text-sm text-destructive border border-destructive/20 text-center">
+                    Error: {String(createRideMutation.error)}
+                  </div>
+                )}
               </form>
             </CardContent>
           </Card>

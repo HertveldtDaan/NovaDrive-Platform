@@ -405,6 +405,11 @@ adminRoutes.MapGet("/vehicles/active-ids", async (NovaDriveDbContext dbContext) 
     return Results.Ok(activeVehicleIds);
 }).RequireAuthorization("PassengerOrAdmin");
 
+app.MapGet("/vehicles/active-ids", async (IUserService userService) =>
+{
+    return Results.Ok(await userService.GetActiveVehicleIds());
+});
+
 
 // ----------------------- Endpoints for Maintenance ------------------------------------------
 
@@ -423,7 +428,7 @@ adminRoutes.MapGet("/maintenances/{id:int}", async (int id, IMaintenanceReposito
         : Results.Ok(mapper.Map<MaintenanceResponse>(maintenance));
 }).RequireAuthorization("AdminOnly");
 
-adminRoutes.MapPost("/maintenances", async (MaintenanceInputRequest request, IMaintenanceRepository maintenanceRepository, IMapper mapper, IValidator<MaintenanceInputRequest> validator) =>
+adminRoutes.MapPost("/maintenances", async (MaintenanceInputRequest request, NovaDriveDbContext dbContext, IMaintenanceRepository maintenanceRepository, IMapper mapper, IValidator<MaintenanceInputRequest> validator) =>
 {
     var validationResult = await validator.ValidateAsync(request);
     if (!validationResult.IsValid)
@@ -443,6 +448,12 @@ adminRoutes.MapPost("/maintenances", async (MaintenanceInputRequest request, IMa
 
     try
     {
+        var vehicleExists = await dbContext.Vehicles.AnyAsync(v => v.Id == request.VehicleId);
+        if (!vehicleExists)
+        {
+            return Results.NotFound(new { message = $"Vehicle with id {request.VehicleId} was not found." });
+        }
+
         var maintenance = mapper.Map<Maintenance>(request);
 
         await maintenanceRepository.AddMaintenance(maintenance);
@@ -600,6 +611,25 @@ adminRoutes.MapDelete("/support-tickets/{id:int}", async (int id, ISupportTicket
     return Results.NoContent();
 }).RequireAuthorization("AdminOnly");
 
+
+passengerRoutes.MapGet("/support-tickets", async (ClaimsPrincipal principal, NovaDriveDbContext dbContext, ISupportTicketRepository supportTicketRepository, IMapper mapper) =>
+{
+    var supportTickets = await supportTicketRepository.GetAllSupportTickets();
+    var response = mapper.Map<ICollection<SupportTicketResponse>>(supportTickets);
+    
+    if (principal.IsInRole("Admin"))
+    {
+        return Results.Ok(response);
+    }
+
+    var passenger = await GetAuthenticatedPassengerAsync(principal, dbContext);
+    if (passenger == null)
+    {
+        return Results.Forbid();
+    }
+
+    return Results.Ok(response.Where(ticket => ticket.PassengerId == passenger.Id));
+}).RequireAuthorization("PassengerOrAdmin");
 
 // ---------------------------- Endpoints for Rides ---------------------------------------------------------
 
@@ -762,20 +792,19 @@ passengerRoutes.MapPut("/rides/{id:int}/cancel", async (int id, ClaimsPrincipal 
 passengerRoutes.MapPost("/rides/{id:int}/pay-now", async (int id, RidePayNowInputRequest request, ClaimsPrincipal principal, NovaDriveDbContext dbContext, IRideService rideService) =>
 {
     var passenger = await GetAuthenticatedPassengerAsync(principal, dbContext);
-    if (passenger == null)
-    {
-        return Results.Forbid();
-    }
-
+    
     var existingRide = await rideService.GetRideById(id);
     if (existingRide == null)
     {
         return Results.NotFound($"Ride with id {id} was not found.");
     }
 
-    if (existingRide.PassengerId != passenger.Id)
+    if (!principal.IsInRole("Admin"))
     {
-        return Results.Forbid();
+        if (passenger == null || existingRide.PassengerId != passenger.Id)
+        {
+            return Results.Forbid();
+        }
     }
 
     try
@@ -797,7 +826,7 @@ passengerRoutes.MapPost("/rides/{id:int}/pay-now", async (int id, RidePayNowInpu
             errors
         });
     }
-}).RequireAuthorization("PassengerOnly");
+}).RequireAuthorization("PassengerOrAdmin");
 
 adminRoutes.MapGet("/discount-codes", async (IDiscountCodeRepository discountCodeRepository) =>
 {
@@ -849,7 +878,7 @@ adminRoutes.MapPost("/discount-codes", async (DiscountCodeInputRequest request, 
         Value = request.Value,
         ExpiryDate = request.ExpiryDate,
         MinimumRideValue = request.MinimumRideValue,
-        Active = request.Active
+        Active = true
     };
 
     await discountCodeRepository.AddAsync(discountCode);
@@ -987,7 +1016,7 @@ adminRoutes.MapGet("/pulse/snapshot/{vehicleId}", async (string vehicleId, int? 
 
 app.MapGrpcService<PulseGrpcService>();
 app.MapHub<PulseHub>("/pulse-hub");
-app.MapGraphQL("/graphql").RequireAuthorization("PassengerOrAdmin");
+app.MapGraphQL("/graphql");
 
 
 app.Run();

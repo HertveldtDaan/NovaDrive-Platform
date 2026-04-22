@@ -9,6 +9,7 @@ public interface IUserService
     Task<UserResponse> CreateUser(UserInputRequest request);
     Task<UserResponse?> UpdateUser(int id, UserInputRequest request);
     Task<bool> DeleteUser(int id);
+    Task<ICollection<int>> GetActiveVehicleIds();
 }
 
 public class UserService(IUserRepository _userRepository, IMapper _mapper, IValidator<UserInputRequest> _userInputValidator) : IUserService
@@ -245,4 +246,8 @@ public class UserService(IUserRepository _userRepository, IMapper _mapper, IVali
         return response;
     }
 
+    public async Task<ICollection<int>> GetActiveVehicleIds()
+    {
+        return await _userRepository.GetActiveVehicleIds();
+    }
 }

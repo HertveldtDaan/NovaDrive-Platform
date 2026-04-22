@@ -11,9 +11,38 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 import { apiClient } from "@/lib/api-client";
 import type { AdminVehicleCreateResponse, VehicleType } from "@/lib/types";
+
+interface GraphQlVehicle {
+  id: number;
+  vin: string;
+  licensePlate: string;
+  model: string;
+  vehicleType: string;
+  buildYear: number;
+  isActive: boolean;
+}
+
+interface GraphQlResponse {
+  data?: {
+    vehicles?: GraphQlVehicle[];
+  };
+  errors?: Array<{ message: string }>;
+}
+
+const VEHICLES_QUERY = `query {
+  vehicles(order: { model: ASC }) {
+    id
+    licensePlate
+    model
+    vehicleType
+    buildYear
+    isActive
+  }
+}`;
 
 export default function AdminVehiclesPage() {
   const queryClient = useQueryClient();
@@ -23,6 +52,11 @@ export default function AdminVehiclesPage() {
   const [vehicleType, setVehicleType] = useState<VehicleType>("Standard");
   const [buildYear, setBuildYear] = useState("2024");
   const [isActive, setIsActive] = useState("true");
+
+  const fleetQuery = useQuery({
+    queryKey: ["admin-vehicles-graphql"],
+    queryFn: () => apiClient.post<GraphQlResponse>("/graphql", { query: VEHICLES_QUERY }),
+  });
 
   const activeIdsQuery = useQuery({
     queryKey: ["active-vehicle-ids"],
@@ -41,6 +75,7 @@ export default function AdminVehiclesPage() {
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["active-vehicle-ids"] });
+      queryClient.invalidateQueries({ queryKey: ["admin-vehicles-graphql"] });
       setVin("");
       setLicensePlate("");
       setModel("");
@@ -106,7 +141,7 @@ export default function AdminVehiclesPage() {
                     </SelectContent>
                   </Select>
                 </div>
-                <Button className="w-full" disabled={createMutation.isPending}>
+                <Button type="submit" className="w-full" disabled={createMutation.isPending}>
                   {createMutation.isPending ? "Creating..." : "Create Vehicle"}
                 </Button>
               </form>
@@ -115,31 +150,67 @@ export default function AdminVehiclesPage() {
 
           <Card className="glass-card">
             <CardHeader>
-              <CardTitle>Active Fleet IDs</CardTitle>
-              <CardDescription>GET /admin/vehicles/active-ids</CardDescription>
+              <CardTitle>Fleet Management</CardTitle>
+              <CardDescription>GraphQL Fleet Overview</CardDescription>
             </CardHeader>
             <CardContent className="space-y-3">
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap gap-2 mb-4">
                 {activeIdsQuery.data?.map((id) => (
                   <Badge key={id} variant="outline">
-                    Vehicle #{id}
+                    Fleet ID #{id} Active
                   </Badge>
                 ))}
-                {!activeIdsQuery.data?.length && (
-                  <span className="text-sm text-muted-foreground">No active vehicles detected.</span>
-                )}
               </div>
 
-              <div className="rounded-lg border border-border/70 bg-background/70 p-3 text-sm text-muted-foreground">
-                Detailed vehicle listing is demonstrated through GraphQL endpoint integration.
-              </div>
-
-              <Link
-                href="/admin/graphql"
-                className={cn(buttonVariants({ variant: "outline" }), "w-full")}
-              >
-                Open GraphQL Vehicle View
-              </Link>
+              {fleetQuery.isError || (fleetQuery.data?.errors && fleetQuery.data.errors.length > 0) ? (
+                <div className="rounded-lg border border-destructive/50 bg-destructive/10 p-4 text-sm text-destructive">
+                  Failed to load vehicles from GraphQL endpoint.
+                  {fleetQuery.data?.errors?.map((error, idx) => (
+                    <div key={idx} className="mt-1">{error.message}</div>
+                  ))}
+                </div>
+              ) : fleetQuery.isPending ? (
+                <div className="py-4 text-sm text-muted-foreground animate-pulse">
+                  Loading vehicle fleet...
+                </div>
+              ) : (
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>ID</TableHead>
+                      <TableHead>VIN</TableHead>
+                      <TableHead>Plate</TableHead>
+                      <TableHead>Model</TableHead>
+                      <TableHead>Type</TableHead>
+                      <TableHead>Year</TableHead>
+                      <TableHead>Status</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {fleetQuery.data?.data?.vehicles?.map((vehicle) => (
+                      <TableRow key={vehicle.id}>
+                        <TableCell>{vehicle.id}</TableCell>
+                        <TableCell className="font-mono text-xs">{vehicle.vin}</TableCell>
+                        <TableCell className="font-medium">{vehicle.licensePlate}</TableCell>
+                        <TableCell>{vehicle.model}</TableCell>
+                        <TableCell>
+                          <Badge variant="outline">{vehicle.vehicleType}</Badge>
+                        </TableCell>
+                        <TableCell>{vehicle.buildYear}</TableCell>
+                        <TableCell>
+                          {vehicle.isActive ? (
+                            <Badge className="bg-emerald-500/10 text-emerald-500 border-emerald-500/20">
+                              Active
+                            </Badge>
+                          ) : (
+                            <Badge variant="secondary">Inactive</Badge>
+                          )}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              )}
             </CardContent>
           </Card>
         </div>

@@ -1,13 +1,12 @@
 ﻿using System.Text.Json;
+// Assuming you have Grpc.Net.Client, Microsoft.AspNetCore.SignalR.Client, etc. imported at the top
 
 var grpcUrl = Environment.GetEnvironmentVariable("PULSE_GRPC_URL") ?? "http://localhost:50051";
-var hubUrl = Environment.GetEnvironmentVariable("PULSE_HUB_URL") ?? "http://localhost:5147/pulse-hub";
 var apiUrl = Environment.GetEnvironmentVariable("PULSE_API_URL") ?? "http://localhost:5147";
 var configuredVehicleIds = GetConfiguredVehicleIds();
 
 Console.WriteLine("Pulse Simulator started.");
 Console.WriteLine($"gRPC target: {grpcUrl}");
-Console.WriteLine($"Hub target:  {hubUrl}");
 Console.WriteLine($"API target:  {apiUrl}");
 Console.WriteLine("Vehicle source: active vehicles from API (/vehicles/active-ids).");
 
@@ -19,10 +18,7 @@ while (running)
 {
     Console.WriteLine();
     Console.WriteLine("==== Pulse Simulator Menu ====");
-    Console.WriteLine("1. Simulate 1 vehicle (30 points)");
-    Console.WriteLine("2. Simulate fleet (5 vehicles, 60 points)");
-    Console.WriteLine("3. Burst simulation (10 vehicles, 120 points)");
-    Console.WriteLine("4. Listen to Pulse hub events");
+    Console.WriteLine("1. Simulate all active vehicles (30 points per vehicle)");
     Console.WriteLine("Q. Quit");
     Console.Write("Select an option: ");
 
@@ -31,16 +27,8 @@ while (running)
     switch (input)
     {
         case "1":
-            await RunFleetSimulationAsync(pulseClient, apiUrl, vehicleCount: 1, pointsPerVehicle: 30, intervalMs: 1000, diagnosticChance: 0.08, configuredVehicleIds);
-            break;
-        case "2":
-            await RunFleetSimulationAsync(pulseClient, apiUrl, vehicleCount: 5, pointsPerVehicle: 60, intervalMs: 1000, diagnosticChance: 0.12, configuredVehicleIds);
-            break;
-        case "3":
-            await RunFleetSimulationAsync(pulseClient, apiUrl, vehicleCount: 10, pointsPerVehicle: 120, intervalMs: 250, diagnosticChance: 0.2, configuredVehicleIds);
-            break;
-        case "4":
-            await ListenToPulseHubAsync(hubUrl);
+            // Pass in 30 for pointsPerVehicle
+            await RunFleetSimulationAsync(pulseClient, apiUrl, pointsPerVehicle: 30, intervalMs: 1000, diagnosticChance: 0.12, configuredVehicleIds);
             break;
         case "Q":
             running = false;
@@ -56,7 +44,6 @@ Console.WriteLine("Pulse Simulator stopped.");
 static async Task RunFleetSimulationAsync(
     PulseIngestion.PulseIngestionClient pulseClient,
     string apiUrl,
-    int vehicleCount,
     int pointsPerVehicle,
     int intervalMs,
     double diagnosticChance,
@@ -64,12 +51,13 @@ static async Task RunFleetSimulationAsync(
 {
     var discoveredVehicleIds = await GetActiveVehicleIdsFromApiAsync(apiUrl);
 
+    // No longer limiting by vehicleCount, grab everything found
     IReadOnlyList<string> vehicleIds = discoveredVehicleIds.Count > 0
-        ? discoveredVehicleIds.Take(vehicleCount).ToList()
-        : configuredVehicleIds.Take(vehicleCount).ToList();
+        ? discoveredVehicleIds
+        : configuredVehicleIds;
 
     Console.WriteLine();
-    Console.WriteLine($"Starting simulation for up to {vehicleCount} vehicle(s)...");
+    Console.WriteLine($"Starting simulation for {vehicleIds.Count} vehicle(s)...");
 
     if (vehicleIds.Count == 0)
     {
@@ -240,32 +228,6 @@ static SensorDiagnosticLog BuildDiagnosticLog(string vehicleId, VehicleSimulatio
         ErrorCode = $"{sensorCode}-{severityCode}-{random.Next(100, 999)}",
         RawDataJson = rawDataJson
     };
-}
-
-static async Task ListenToPulseHubAsync(string hubUrl)
-{
-    await using var connection = new HubConnectionBuilder()
-        .WithUrl(hubUrl)
-        .WithAutomaticReconnect()
-        .Build();
-
-    connection.On<object>("TelemetryReceived", payload =>
-    {
-        Console.WriteLine($"[Hub Telemetry] {JsonSerializer.Serialize(payload)}");
-    });
-
-    connection.On<object>("DiagnosticReceived", payload =>
-    {
-        Console.WriteLine($"[Hub Diagnostic] {JsonSerializer.Serialize(payload)}");
-    });
-
-    await connection.StartAsync();
-
-    Console.WriteLine();
-    Console.WriteLine("Listening to pulse hub events. Press ENTER to stop.");
-    Console.ReadLine();
-
-    await connection.StopAsync();
 }
 
 file sealed class VehicleSimulationState

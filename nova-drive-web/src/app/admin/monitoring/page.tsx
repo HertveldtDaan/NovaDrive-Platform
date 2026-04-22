@@ -86,11 +86,11 @@ export default function AdminMonitoringPage() {
 
   return (
     <Protected allowedRoles={["Admin"]}>
-      <AppShell title="Pulse Monitoring">
+      <AppShell title="Vehicle Monitoring">
         <div className="grid gap-4 lg:grid-cols-[0.7fr,1.3fr]">
           <Card className="glass-card">
             <CardHeader>
-              <CardTitle>Pulse Controls</CardTitle>
+              <CardTitle>Vehicle Controls</CardTitle>
               <CardDescription>SignalR-first with automatic REST snapshot fallback.</CardDescription>
             </CardHeader>
             <CardContent className="space-y-3">

@@ -89,7 +89,7 @@ export default function AdminDiscountCodesPage() {
                   <Label>Expiry Date (UTC)</Label>
                   <Input value={expiryDate} onChange={(event) => setExpiryDate(event.target.value)} required />
                 </div>
-                <Button className="w-full" disabled={createMutation.isPending}>
+                <Button type="submit" className="w-full" disabled={createMutation.isPending}>
                   Create
                 </Button>
               </form>

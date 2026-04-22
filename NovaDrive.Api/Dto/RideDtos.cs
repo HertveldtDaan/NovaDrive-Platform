@@ -9,6 +9,7 @@ public sealed class RideRequestInputRequest
     public double? PickupLocationLongitude { get; set; }
     public double? DestinationLocationLatitude { get; set; }
     public double? DestinationLocationLongitude { get; set; }
+    public VehicleType VehicleType { get; set; }
 }
 
 public sealed class AssignVehicleInputRequest

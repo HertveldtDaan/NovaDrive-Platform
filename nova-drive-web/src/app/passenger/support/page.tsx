@@ -23,7 +23,7 @@ export default function PassengerSupportPage() {
 
   const ticketsQuery = useQuery({
     queryKey: ["support-passenger-view"],
-    queryFn: () => apiClient.get<SupportTicketResponse[]>("/admin/support-tickets"),
+    queryFn: () => apiClient.get<SupportTicketResponse[]>("/passenger/support-tickets"),
     retry: 0,
   });
 
@@ -77,7 +77,7 @@ export default function PassengerSupportPage() {
                     </SelectContent>
                   </Select>
                 </div>
-                <Button className="w-full" disabled={createMutation.isPending}>
+                <Button type="submit" className="w-full" disabled={createMutation.isPending}>
                   Create Ticket
                 </Button>
               </form>
@@ -86,15 +86,15 @@ export default function PassengerSupportPage() {
 
           <Card className="glass-card">
             <CardHeader>
-              <CardTitle>Role Restriction Demonstration</CardTitle>
+              <CardTitle>My Support Tickets</CardTitle>
               <CardDescription>
-                Admin list endpoint call from passenger role should be forbidden. This proves role policies are enforced.
+                GET /passenger/support-tickets - view your submitted tickets.
               </CardDescription>
             </CardHeader>
             <CardContent>
               {ticketsQuery.isError ? (
-                <div className="rounded-lg border border-primary/50 bg-primary/10 p-3 text-sm text-primary">
-                  Access blocked as expected for Passenger role.
+                <div className="rounded-lg border border-destructive/50 bg-destructive/10 p-3 text-sm text-destructive">
+                  Failed to load support tickets.
                 </div>
               ) : (
                 <Table>

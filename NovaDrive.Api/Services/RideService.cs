@@ -62,7 +62,7 @@ public sealed class RideService(
         var vehicle = await GetClosestVehicleAsync(request);
         if (vehicle == null)
         {
-            throw new KeyNotFoundException("No active vehicle with recent telemetry is available at the moment. Ensure telemetry VehicleId matches Vehicle.Id.");
+            throw new KeyNotFoundException($"No active vehicle of type {request.VehicleType} with recent telemetry is available at the moment.");
         }
 
         var ride = new Ride
@@ -144,6 +144,11 @@ public sealed class RideService(
 
         foreach (var vehicle in activeVehicles)
         {
+            if (vehicle.VehicleType != request.VehicleType)
+            {
+                continue;
+            }
+
             var telemetry = await _pulseTelemetryRepository.GetLatestByVehicleIdAsync(vehicle.Id.ToString());
             if (telemetry == null)
             {

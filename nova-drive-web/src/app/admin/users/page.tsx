@@ -79,7 +79,7 @@ export default function AdminUsersPage() {
                     </Button>
                   </div>
                 </div>
-                <Button className="w-full" disabled={createMutation.isPending}>
+                <Button type="submit" className="w-full" disabled={createMutation.isPending}>
                   Create User
                 </Button>
               </form>
