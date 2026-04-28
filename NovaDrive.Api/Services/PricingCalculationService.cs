@@ -4,7 +4,7 @@ namespace NovaDrive.Api.Services;
 
 public interface IPricingCalculationService
 {
-    Task<PricingCalculationResult> CalculateRidePricingAsync(
+    Task<PricingCalculationResult> CalculateRidePricing(
         PricingCalculationRequest request,
         VehicleType vehicleType);
 }
@@ -15,7 +15,7 @@ public sealed class PricingCalculationService(
 {
     private readonly PricingSettings _settings = _pricingOptions.Value;
 
-    public async Task<PricingCalculationResult> CalculateRidePricingAsync(
+    public async Task<PricingCalculationResult> CalculateRidePricing(
         PricingCalculationRequest request,
         VehicleType vehicleType)
     {
@@ -59,7 +59,7 @@ public sealed class PricingCalculationService(
         result.DiscountCodeDiscountEur = 0m;
         if (!string.IsNullOrWhiteSpace(request.DiscountCode))
         {
-            var dcValidation = await ValidateAndApplyDiscountCodeAsync(
+            var dcValidation = await ValidateAndApplyDiscountCode(
                 request.DiscountCode,
                 subtotalAfterLoyalty,
                 request.PassengerId,
@@ -177,14 +177,14 @@ public sealed class PricingCalculationService(
         }
     }
 
-    private async Task<DiscountCodeValidationResult> ValidateAndApplyDiscountCodeAsync(
+    private async Task<DiscountCodeValidationResult> ValidateAndApplyDiscountCode(
         string code,
         decimal currentPriceEur,
         int passengerId,
         int rideId)
     {
         // Get discount code from repository
-        var discountCode = await _discountCodeRepository.GetByCodeAsync(code);
+        var discountCode = await _discountCodeRepository.GetByCode(code);
 
         if (discountCode == null)
         {
@@ -216,7 +216,7 @@ public sealed class PricingCalculationService(
         }
 
         // Check one-time-per-passenger usage limit
-        var existingUsage = await _discountCodeRepository.GetUsageByPassengerAndCodeAsync(passengerId, discountCode.Id);
+        var existingUsage = await _discountCodeRepository.GetUsageByPassengerAndCode(passengerId, discountCode.Id);
         if (existingUsage != null)
         {
             return new DiscountCodeValidationResult

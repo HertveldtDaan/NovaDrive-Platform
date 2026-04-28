@@ -4,16 +4,16 @@ namespace NovaDrive.Api.Repositories;
 
 public interface IPulseTelemetryRepository
 {
-    Task InsertManyAsync(IReadOnlyCollection<TelemetryDocument> telemetryPoints, CancellationToken cancellationToken = default);
-    Task<IReadOnlyCollection<TelemetryDocument>> GetRecentByVehicleIdAsync(string vehicleId, int count, CancellationToken cancellationToken = default);
-    Task<TelemetryDocument?> GetLatestByVehicleIdAsync(string vehicleId, CancellationToken cancellationToken = default);
+    Task InsertMany(IReadOnlyCollection<TelemetryDocument> telemetryPoints, CancellationToken cancellationToken = default);
+    Task<IReadOnlyCollection<TelemetryDocument>> GetRecentByVehicleId(string vehicleId, int count, CancellationToken cancellationToken = default);
+    Task<TelemetryDocument?> GetLatestByVehicleId(string vehicleId, CancellationToken cancellationToken = default);
 }
 
 public interface IPulseDiagnosticRepository
 {
-    Task InsertManyAsync(IReadOnlyCollection<SensorDiagnosticDocument> diagnostics, CancellationToken cancellationToken = default);
-    Task<IReadOnlyCollection<SensorDiagnosticDocument>> GetRecentByVehicleIdAsync(string vehicleId, int count, CancellationToken cancellationToken = default);
-    Task<SensorDiagnosticDocument?> GetLatestByVehicleIdAsync(string vehicleId, CancellationToken cancellationToken = default);
+    Task InsertMany(IReadOnlyCollection<SensorDiagnosticDocument> diagnostics, CancellationToken cancellationToken = default);
+    Task<IReadOnlyCollection<SensorDiagnosticDocument>> GetRecentByVehicleId(string vehicleId, int count, CancellationToken cancellationToken = default);
+    Task<SensorDiagnosticDocument?> GetLatestByVehicleId(string vehicleId, CancellationToken cancellationToken = default);
 }
 
 public sealed class PulseTelemetryRepository : IPulseTelemetryRepository
@@ -32,7 +32,7 @@ public sealed class PulseTelemetryRepository : IPulseTelemetryRepository
         });
     }
 
-    public async Task InsertManyAsync(IReadOnlyCollection<TelemetryDocument> telemetryPoints, CancellationToken cancellationToken = default)
+    public async Task InsertMany(IReadOnlyCollection<TelemetryDocument> telemetryPoints, CancellationToken cancellationToken = default)
     {
         if (telemetryPoints.Count == 0)
         {
@@ -42,7 +42,7 @@ public sealed class PulseTelemetryRepository : IPulseTelemetryRepository
         await _telemetryCollection.InsertManyAsync(telemetryPoints, cancellationToken: cancellationToken);
     }
 
-    public async Task<IReadOnlyCollection<TelemetryDocument>> GetRecentByVehicleIdAsync(string vehicleId, int count, CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyCollection<TelemetryDocument>> GetRecentByVehicleId(string vehicleId, int count, CancellationToken cancellationToken = default)
     {
         return await _telemetryCollection
             .Find(item => item.VehicleId == vehicleId)
@@ -51,7 +51,7 @@ public sealed class PulseTelemetryRepository : IPulseTelemetryRepository
             .ToListAsync(cancellationToken);
     }
 
-    public async Task<TelemetryDocument?> GetLatestByVehicleIdAsync(string vehicleId, CancellationToken cancellationToken = default)
+    public async Task<TelemetryDocument?> GetLatestByVehicleId(string vehicleId, CancellationToken cancellationToken = default)
     {
         return await _telemetryCollection
             .Find(item => item.VehicleId == vehicleId)
@@ -77,7 +77,7 @@ public sealed class PulseDiagnosticRepository : IPulseDiagnosticRepository
         });
     }
 
-    public async Task InsertManyAsync(IReadOnlyCollection<SensorDiagnosticDocument> diagnostics, CancellationToken cancellationToken = default)
+    public async Task InsertMany(IReadOnlyCollection<SensorDiagnosticDocument> diagnostics, CancellationToken cancellationToken = default)
     {
         if (diagnostics.Count == 0)
         {
@@ -87,7 +87,7 @@ public sealed class PulseDiagnosticRepository : IPulseDiagnosticRepository
         await _diagnosticsCollection.InsertManyAsync(diagnostics, cancellationToken: cancellationToken);
     }
 
-    public async Task<IReadOnlyCollection<SensorDiagnosticDocument>> GetRecentByVehicleIdAsync(string vehicleId, int count, CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyCollection<SensorDiagnosticDocument>> GetRecentByVehicleId(string vehicleId, int count, CancellationToken cancellationToken = default)
     {
         return await _diagnosticsCollection
             .Find(item => item.VehicleId == vehicleId)
@@ -96,7 +96,7 @@ public sealed class PulseDiagnosticRepository : IPulseDiagnosticRepository
             .ToListAsync(cancellationToken);
     }
 
-    public async Task<SensorDiagnosticDocument?> GetLatestByVehicleIdAsync(string vehicleId, CancellationToken cancellationToken = default)
+    public async Task<SensorDiagnosticDocument?> GetLatestByVehicleId(string vehicleId, CancellationToken cancellationToken = default)
     {
         return await _diagnosticsCollection
             .Find(item => item.VehicleId == vehicleId)

@@ -4,7 +4,7 @@ namespace NovaDrive.Api.Services;
 
 public interface ISecuritySeeder
 {
-    Task SeedAsync(CancellationToken cancellationToken = default);
+    Task Seed(CancellationToken cancellationToken = default);
 }
 
 public sealed class SecuritySeeder(
@@ -12,7 +12,7 @@ public sealed class SecuritySeeder(
     IPasswordHasher<User> passwordHasher,
     IOptions<SecuritySeedSettings> seedSettingsOptions) : ISecuritySeeder
 {
-    public async Task SeedAsync(CancellationToken cancellationToken = default)
+    public async Task Seed(CancellationToken cancellationToken = default)
     {
         var settings = seedSettingsOptions.Value;
         var adminEmail = settings.AdminEmail.Trim().ToLowerInvariant();

@@ -141,15 +141,18 @@ var authRoutes = app.MapGroup("/auth");
 var adminRoutes = app.MapGroup("/admin");
 var passengerRoutes = app.MapGroup("/passenger");
 
-authRoutes.MapPost("/login", LoginAsync);
+authRoutes.MapPost("/login", Login);
 
 using (var scope = app.Services.CreateScope())
 {
+    var dbContext = scope.ServiceProvider.GetRequiredService<NovaDriveDbContext>();
+    await dbContext.Database.MigrateAsync();
+
     var seeder = scope.ServiceProvider.GetRequiredService<ISecuritySeeder>();
     app.Logger.LogInformation("Running security seed process.");
     try
     {
-        await seeder.SeedAsync();
+        await seeder.Seed();
         app.Logger.LogInformation("Security seed process completed.");
     }
     catch (Exception ex)
@@ -159,7 +162,7 @@ using (var scope = app.Services.CreateScope())
     }
 }
 
-static async Task<Passenger?> GetAuthenticatedPassengerAsync(ClaimsPrincipal principal, NovaDriveDbContext dbContext)
+static async Task<Passenger?> GetAuthenticatedPassenger(ClaimsPrincipal principal, NovaDriveDbContext dbContext)
 {
     var userIdClaim = principal.FindFirstValue(ClaimTypes.NameIdentifier);
     if (!int.TryParse(userIdClaim, out var userId))
@@ -233,7 +236,7 @@ app.MapGet("/auth/me", (ClaimsPrincipal principal) =>
     return Results.Ok(new { id, email, role });
 }).RequireAuthorization();
 
-static async Task<IResult> LoginAsync(
+static async Task<IResult> Login(
     LoginRequest request,
     NovaDriveDbContext dbContext,
     IPasswordHasher<User> passwordHasher)
@@ -493,7 +496,7 @@ app.MapGet("/support-tickets/{id:int}", async (int id, ClaimsPrincipal principal
 
     if (!principal.IsInRole("Admin"))
     {
-        var passenger = await GetAuthenticatedPassengerAsync(principal, dbContext);
+        var passenger = await GetAuthenticatedPassenger(principal, dbContext);
         if (passenger == null || supportTicket.PassengerId != passenger.Id)
         {
             return Results.Forbid();
@@ -505,7 +508,7 @@ app.MapGet("/support-tickets/{id:int}", async (int id, ClaimsPrincipal principal
 
 app.MapPost("/support-tickets", async (SupportTicketInputRequest request, ClaimsPrincipal principal, ISupportTicketRepository supportTicketRepository, NovaDriveDbContext dbContext, IMapper mapper, IValidator<SupportTicketInputRequest> validator) =>
 {
-    var passenger = await GetAuthenticatedPassengerAsync(principal, dbContext);
+    var passenger = await GetAuthenticatedPassenger(principal, dbContext);
     if (passenger == null)
     {
         return Results.Forbid();
@@ -610,13 +613,13 @@ passengerRoutes.MapGet("/support-tickets", async (ClaimsPrincipal principal, Nov
 {
     var supportTickets = await supportTicketRepository.GetAllSupportTickets();
     var response = mapper.Map<ICollection<SupportTicketResponse>>(supportTickets);
-    
+
     if (principal.IsInRole("Admin"))
     {
         return Results.Ok(response);
     }
 
-    var passenger = await GetAuthenticatedPassengerAsync(principal, dbContext);
+    var passenger = await GetAuthenticatedPassenger(principal, dbContext);
     if (passenger == null)
     {
         return Results.Forbid();
@@ -635,7 +638,7 @@ passengerRoutes.MapGet("/rides", async (ClaimsPrincipal principal, NovaDriveDbCo
         return Results.Ok(rides);
     }
 
-    var passenger = await GetAuthenticatedPassengerAsync(principal, dbContext);
+    var passenger = await GetAuthenticatedPassenger(principal, dbContext);
     if (passenger == null)
     {
         return Results.Forbid();
@@ -654,7 +657,7 @@ passengerRoutes.MapGet("/rides/{id:int}", async (int id, ClaimsPrincipal princip
 
     if (!principal.IsInRole("Admin"))
     {
-        var passenger = await GetAuthenticatedPassengerAsync(principal, dbContext);
+        var passenger = await GetAuthenticatedPassenger(principal, dbContext);
         if (passenger == null || ride.PassengerId != passenger.Id)
         {
             return Results.Forbid();
@@ -666,7 +669,7 @@ passengerRoutes.MapGet("/rides/{id:int}", async (int id, ClaimsPrincipal princip
 
 passengerRoutes.MapPost("/rides", async (RideRequestInputRequest request, ClaimsPrincipal principal, NovaDriveDbContext dbContext, IRideService rideService) =>
 {
-    var passenger = await GetAuthenticatedPassengerAsync(principal, dbContext);
+    var passenger = await GetAuthenticatedPassenger(principal, dbContext);
     if (passenger == null)
     {
         return Results.Forbid();
@@ -712,7 +715,7 @@ passengerRoutes.MapPut("/rides/{id:int}/status", async (int id, RideStatusUpdate
 
     if (!principal.IsInRole("Admin"))
     {
-        var passenger = await GetAuthenticatedPassengerAsync(principal, dbContext);
+        var passenger = await GetAuthenticatedPassenger(principal, dbContext);
         if (passenger == null || ride.PassengerId != passenger.Id)
         {
             return Results.Forbid();
@@ -750,7 +753,7 @@ passengerRoutes.MapPut("/rides/{id:int}/cancel", async (int id, ClaimsPrincipal 
 
     if (!principal.IsInRole("Admin"))
     {
-        var passenger = await GetAuthenticatedPassengerAsync(principal, dbContext);
+        var passenger = await GetAuthenticatedPassenger(principal, dbContext);
         if (passenger == null || ride.PassengerId != passenger.Id)
         {
             return Results.Forbid();
@@ -785,8 +788,8 @@ passengerRoutes.MapPut("/rides/{id:int}/cancel", async (int id, ClaimsPrincipal 
 
 passengerRoutes.MapPost("/rides/{id:int}/pay-now", async (int id, RidePayNowInputRequest request, ClaimsPrincipal principal, NovaDriveDbContext dbContext, IRideService rideService) =>
 {
-    var passenger = await GetAuthenticatedPassengerAsync(principal, dbContext);
-    
+    var passenger = await GetAuthenticatedPassenger(principal, dbContext);
+
     var existingRide = await rideService.GetRideById(id);
     if (existingRide == null)
     {
@@ -824,7 +827,7 @@ passengerRoutes.MapPost("/rides/{id:int}/pay-now", async (int id, RidePayNowInpu
 
 adminRoutes.MapGet("/discount-codes", async (IDiscountCodeRepository discountCodeRepository) =>
 {
-    var discountCodes = await discountCodeRepository.GetAllAsync();
+    var discountCodes = await discountCodeRepository.GetAll();
     var response = discountCodes.Select(discountCode => new DiscountCodeResponse
     {
         Id = discountCode.Id,
@@ -857,7 +860,7 @@ adminRoutes.MapPost("/discount-codes", async (DiscountCodeInputRequest request, 
         });
     }
 
-    if (await discountCodeRepository.CodeExistsAsync(request.Code))
+    if (await discountCodeRepository.CodeExists(request.Code))
     {
         return Results.BadRequest(new
         {
@@ -875,7 +878,7 @@ adminRoutes.MapPost("/discount-codes", async (DiscountCodeInputRequest request, 
         Active = true
     };
 
-    await discountCodeRepository.AddAsync(discountCode);
+    await discountCodeRepository.Add(discountCode);
 
     var response = new DiscountCodeResponse
     {
@@ -893,7 +896,7 @@ adminRoutes.MapPost("/discount-codes", async (DiscountCodeInputRequest request, 
 
 adminRoutes.MapDelete("/discount-codes/{id:int}", async (int id, IDiscountCodeRepository discountCodeRepository) =>
 {
-    var deleted = await discountCodeRepository.DeleteAsync(id);
+    var deleted = await discountCodeRepository.Delete(id);
     return deleted ? Results.NoContent() : Results.NotFound($"Discount code with id {id} was not found.");
 }).RequireAuthorization("AdminOnly");
 
@@ -910,7 +913,7 @@ adminRoutes.MapGet("/pulse/telemetry/{vehicleId}", async (string vehicleId, int?
     }
 
     var safeCount = Math.Clamp(count ?? 50, 1, 500);
-    var telemetryDocuments = await telemetryRepository.GetRecentByVehicleIdAsync(vehicleId, safeCount, cancellationToken);
+    var telemetryDocuments = await telemetryRepository.GetRecentByVehicleId(vehicleId, safeCount, cancellationToken);
     var response = telemetryDocuments
         .Select(document => new TelemetryResponse
         {
@@ -939,7 +942,7 @@ adminRoutes.MapGet("/pulse/diagnostics/{vehicleId}", async (string vehicleId, in
     }
 
     var safeCount = Math.Clamp(count ?? 50, 1, 500);
-    var diagnosticsDocuments = await diagnosticRepository.GetRecentByVehicleIdAsync(vehicleId, safeCount, cancellationToken);
+    var diagnosticsDocuments = await diagnosticRepository.GetRecentByVehicleId(vehicleId, safeCount, cancellationToken);
     var response = diagnosticsDocuments
         .Select(document => new SensorDiagnosticResponse
         {
@@ -968,10 +971,10 @@ adminRoutes.MapGet("/pulse/snapshot/{vehicleId}", async (string vehicleId, int? 
 
     var safeCount = Math.Clamp(recentCount ?? 50, 1, 500);
 
-    var latestTelemetry = await telemetryRepository.GetLatestByVehicleIdAsync(vehicleId, cancellationToken);
-    var latestDiagnostic = await diagnosticRepository.GetLatestByVehicleIdAsync(vehicleId, cancellationToken);
-    var recentTelemetry = await telemetryRepository.GetRecentByVehicleIdAsync(vehicleId, safeCount, cancellationToken);
-    var recentDiagnostics = await diagnosticRepository.GetRecentByVehicleIdAsync(vehicleId, safeCount, cancellationToken);
+    var latestTelemetry = await telemetryRepository.GetLatestByVehicleId(vehicleId, cancellationToken);
+    var latestDiagnostic = await diagnosticRepository.GetLatestByVehicleId(vehicleId, cancellationToken);
+    var recentTelemetry = await telemetryRepository.GetRecentByVehicleId(vehicleId, safeCount, cancellationToken);
+    var recentDiagnostics = await diagnosticRepository.GetRecentByVehicleId(vehicleId, safeCount, cancellationToken);
 
     var snapshot = new PulseSnapshotResponse
     {
@@ -1014,3 +1017,5 @@ app.MapGraphQL("/graphql");
 
 
 app.Run();
+
+public partial class Program { }

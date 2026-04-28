@@ -25,7 +25,7 @@ public sealed class PulseGrpcService(
             telemetryBatch.Add(telemetryDocument!);
         }
 
-        await telemetryRepository.InsertManyAsync(telemetryBatch, context.CancellationToken);
+        await telemetryRepository.InsertMany(telemetryBatch, context.CancellationToken);
 
         foreach (var telemetry in telemetryBatch)
         {
@@ -66,7 +66,7 @@ public sealed class PulseGrpcService(
             diagnosticsBatch.Add(mappedDiagnostic!);
         }
 
-        await diagnosticRepository.InsertManyAsync(diagnosticsBatch, context.CancellationToken);
+        await diagnosticRepository.InsertMany(diagnosticsBatch, context.CancellationToken);
 
         foreach (var diagnostic in diagnosticsBatch)
         {

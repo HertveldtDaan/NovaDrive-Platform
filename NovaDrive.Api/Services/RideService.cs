@@ -59,7 +59,7 @@ public sealed class RideService(
             throw new KeyNotFoundException($"Passenger with id {request.PassengerId} was not found.");
         }
 
-        var vehicle = await GetClosestVehicleAsync(request);
+        var vehicle = await GetClosestVehicle(request);
         if (vehicle == null)
         {
             throw new KeyNotFoundException($"No active vehicle of type {request.VehicleType} with recent telemetry is available at the moment.");
@@ -131,7 +131,7 @@ public sealed class RideService(
         return _mapper.Map<RideResponse>(ride);
     }
 
-    private async Task<Vehicle?> GetClosestVehicleAsync(RideRequestInputRequest request)
+    private async Task<Vehicle?> GetClosestVehicle(RideRequestInputRequest request)
     {
         var activeVehicles = await _rideRepository.GetActiveVehicles();
         if (activeVehicles.Count == 0)
@@ -149,7 +149,7 @@ public sealed class RideService(
                 continue;
             }
 
-            var telemetry = await _pulseTelemetryRepository.GetLatestByVehicleIdAsync(vehicle.Id.ToString());
+            var telemetry = await _pulseTelemetryRepository.GetLatestByVehicleId(vehicle.Id.ToString());
             if (telemetry == null)
             {
                 continue;
@@ -276,7 +276,7 @@ public sealed class RideService(
                 RequestedCurrency = PaymentCurrency.EUR
             };
 
-            var pricingResult = await _pricingService.CalculateRidePricingAsync(pricingRequest, rideVehicle.VehicleType);
+            var pricingResult = await _pricingService.CalculateRidePricing(pricingRequest, rideVehicle.VehicleType);
 
             var payment = new Payment
             {
@@ -376,7 +376,7 @@ public sealed class RideService(
             RequestedCurrency = request.Currency!.Value
         };
 
-        var pricingResult = await _pricingService.CalculateRidePricingAsync(pricingRequest, rideVehicle.VehicleType);
+        var pricingResult = await _pricingService.CalculateRidePricing(pricingRequest, rideVehicle.VehicleType);
 
         payment.Amount = pricingResult.FinalAmount;
         payment.Currency = pricingResult.FinalCurrency;
@@ -390,7 +390,7 @@ public sealed class RideService(
 
         if (!string.IsNullOrWhiteSpace(pricingResult.AppliedDiscountCode))
         {
-            var discountCode = await _discountCodeRepository.GetByCodeAsync(pricingResult.AppliedDiscountCode);
+            var discountCode = await _discountCodeRepository.GetByCode(pricingResult.AppliedDiscountCode);
             if (discountCode != null)
             {
                 var usage = new DiscountCodeUsage
@@ -400,13 +400,13 @@ public sealed class RideService(
                     RideId = ride.Id,
                     UsedAt = DateTime.UtcNow
                 };
-                await _discountCodeRepository.AddUsageAsync(usage);
+                await _discountCodeRepository.AddUsage(usage);
             }
         }
 
         if (pricingResult.LoyaltyPointsConsumed > 0)
         {
-            await _userRepository.DeductPassengerPointsAsync(ride.PassengerId, pricingResult.LoyaltyPointsConsumed);
+            await _userRepository.DeductPassengerPoints(ride.PassengerId, pricingResult.LoyaltyPointsConsumed);
         }
 
         if (ride.Passenger == null)

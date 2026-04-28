@@ -16,7 +16,7 @@ public interface IUserRepository
     Task RemovePassenger(Passenger passenger);
     Task RemoveVehicle(Vehicle vehicle);
     Task RemoveUser(User user);
-    Task DeductPassengerPointsAsync(int passengerId, int points);
+    Task DeductPassengerPoints(int passengerId, int points);
     Task<ICollection<int>> GetActiveVehicleIds();
 }
 
@@ -98,7 +98,7 @@ public class UserRepository(NovaDriveDbContext _context) : IUserRepository
         await _context.SaveChangesAsync();
     }
 
-    public async Task DeductPassengerPointsAsync(int passengerId, int points)
+    public async Task DeductPassengerPoints(int passengerId, int points)
     {
         var passenger = await _context.Passengers.FirstOrDefaultAsync(p => p.Id == passengerId);
         if (passenger != null && passenger.Points >= points)
