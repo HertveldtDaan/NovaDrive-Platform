@@ -84,10 +84,6 @@ export default function AdminHomePage() {
             <h2 className="font-medium">Support Ops</h2>
             <p className="mt-1 text-sm text-muted-foreground">Update priority/status and resolve ticket queue.</p>
           </Link>
-          <Link href="/admin/graphql" className="glass-card rounded-xl p-4 transition hover:border-primary/70">
-            <h2 className="font-medium">GraphQL</h2>
-            <p className="mt-1 text-sm text-muted-foreground">Query vehicles using the /graphql endpoint.</p>
-          </Link>
           <Link href="/admin/monitoring" className="glass-card rounded-xl p-4 transition hover:border-primary/70">
             <h2 className="font-medium">Pulse Monitoring</h2>
             <p className="mt-1 text-sm text-muted-foreground">SignalR + snapshot telemetry demonstration.</p>
