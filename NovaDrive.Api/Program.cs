@@ -277,6 +277,8 @@ static async Task<IResult> Login(
 }
 
 
+// ----------------------- Endpoints for Vehicles ------------------------------------------
+
 adminRoutes.MapPost("/vehicles", async (
     AdminVehicleCreateRequest request,
     IUserService userService,
@@ -407,22 +409,22 @@ app.MapGet("/vehicles/active-ids", async (IUserService userService) =>
 
 // ----------------------- Endpoints for Maintenance ------------------------------------------
 
-adminRoutes.MapGet("/maintenances", async (IMaintenanceRepository maintenanceRepository, IMapper mapper) =>
+adminRoutes.MapGet("/maintenances", async (IOperationsService operationsService, IMapper mapper) =>
 {
-    var maintenances = await maintenanceRepository.GetAllMaintenances();
+    var maintenances = await operationsService.GetAllMaintenances();
     var response = mapper.Map<ICollection<MaintenanceResponse>>(maintenances);
     return Results.Ok(response);
 }).RequireAuthorization("AdminOnly");
 
-adminRoutes.MapGet("/maintenances/{id:int}", async (int id, IMaintenanceRepository maintenanceRepository, IMapper mapper) =>
+adminRoutes.MapGet("/maintenances/{id:int}", async (int id, IOperationsService operationsService, IMapper mapper) =>
 {
-    var maintenance = await maintenanceRepository.GetMaintenanceById(id);
+    var maintenance = await operationsService.GetMaintenanceById(id);
     return maintenance == null
         ? Results.NotFound($"Maintenance with id {id} was not found.")
         : Results.Ok(mapper.Map<MaintenanceResponse>(maintenance));
 }).RequireAuthorization("AdminOnly");
 
-adminRoutes.MapPost("/maintenances", async (MaintenanceInputRequest request, IMaintenanceRepository maintenanceRepository, IMapper mapper, IValidator<MaintenanceInputRequest> validator) =>
+adminRoutes.MapPost("/maintenances", async (MaintenanceInputRequest request, IOperationsService operationsService, IMapper mapper, IValidator<MaintenanceInputRequest> validator) =>
 {
     var validationResult = await validator.ValidateAsync(request);
     if (!validationResult.IsValid)
@@ -444,9 +446,9 @@ adminRoutes.MapPost("/maintenances", async (MaintenanceInputRequest request, IMa
     {
         var maintenance = mapper.Map<Maintenance>(request);
 
-        await maintenanceRepository.AddMaintenance(maintenance);
+        await operationsService.AddMaintenance(maintenance);
 
-        var createdMaintenance = await maintenanceRepository.GetMaintenanceById(maintenance.Id);
+        var createdMaintenance = await operationsService.GetMaintenanceById(maintenance.Id);
         var source = createdMaintenance ?? maintenance;
         var response = mapper.Map<MaintenanceResponse>(source);
 
@@ -461,25 +463,25 @@ adminRoutes.MapPost("/maintenances", async (MaintenanceInputRequest request, IMa
     }
 }).RequireAuthorization("AdminOnly");
 
-adminRoutes.MapDelete("/maintenances/{id:int}", async (int id, IMaintenanceRepository maintenanceRepository) =>
+adminRoutes.MapDelete("/maintenances/{id:int}", async (int id, IOperationsService operationsService) =>
 {
-    await maintenanceRepository.DeleteMaintenance(id);
+    await operationsService.DeleteMaintenance(id);
     return Results.NoContent();
 }).RequireAuthorization("AdminOnly");
 
 
 // ----------------------- Endpoints for Support Tickets ------------------------------------------
 
-adminRoutes.MapGet("/support-tickets", async (ISupportTicketRepository supportTicketRepository, IMapper mapper) =>
+adminRoutes.MapGet("/support-tickets", async (IOperationsService operationsService, IMapper mapper) =>
 {
-    var supportTickets = await supportTicketRepository.GetAllSupportTickets();
+    var supportTickets = await operationsService.GetAllSupportTickets();
     var response = mapper.Map<ICollection<SupportTicketResponse>>(supportTickets);
     return Results.Ok(response);
 }).RequireAuthorization("AdminOnly");
 
-app.MapGet("/support-tickets/{id:int}", async (int id, ClaimsPrincipal principal, ISupportTicketRepository supportTicketRepository, NovaDriveDbContext dbContext, IMapper mapper) =>
+app.MapGet("/support-tickets/{id:int}", async (int id, ClaimsPrincipal principal, IOperationsService operationsService, NovaDriveDbContext dbContext, IMapper mapper) =>
 {
-    var supportTicket = await supportTicketRepository.GetSupportTicketById(id);
+    var supportTicket = await operationsService.GetSupportTicketById(id);
     if (supportTicket == null)
     {
         return Results.NotFound($"Support ticket with id {id} was not found.");
@@ -497,7 +499,7 @@ app.MapGet("/support-tickets/{id:int}", async (int id, ClaimsPrincipal principal
     return Results.Ok(mapper.Map<SupportTicketResponse>(supportTicket));
 }).RequireAuthorization("PassengerOrAdmin");
 
-app.MapPost("/support-tickets", async (SupportTicketInputRequest request, ClaimsPrincipal principal, ISupportTicketRepository supportTicketRepository, NovaDriveDbContext dbContext, IMapper mapper, IValidator<SupportTicketInputRequest> validator) =>
+app.MapPost("/support-tickets", async (SupportTicketInputRequest request, ClaimsPrincipal principal, IOperationsService operationsService, NovaDriveDbContext dbContext, IMapper mapper, IValidator<SupportTicketInputRequest> validator) =>
 {
     var passenger = await GetAuthenticatedPassenger(principal, dbContext);
     if (passenger == null)
@@ -527,9 +529,9 @@ app.MapPost("/support-tickets", async (SupportTicketInputRequest request, Claims
     {
         var supportTicket = mapper.Map<SupportTicket>(request);
 
-        await supportTicketRepository.AddSupportTicket(supportTicket);
+        await operationsService.AddSupportTicket(supportTicket);
 
-        var createdSupportTicket = await supportTicketRepository.GetSupportTicketById(supportTicket.Id);
+        var createdSupportTicket = await operationsService.GetSupportTicketById(supportTicket.Id);
         var source = createdSupportTicket ?? supportTicket;
 
         return Results.Created($"/support-tickets/{supportTicket.Id}", mapper.Map<SupportTicketResponse>(source));
@@ -543,7 +545,7 @@ app.MapPost("/support-tickets", async (SupportTicketInputRequest request, Claims
     }
 }).RequireAuthorization("PassengerOnly");
 
-adminRoutes.MapPut("/support-tickets/{id:int}/priority", async (int id, SupportTicketPriority priority, ISupportTicketRepository supportTicketRepository, IMapper mapper, IValidator<SupportTicketPriority> validator) =>
+adminRoutes.MapPut("/support-tickets/{id:int}/priority", async (int id, SupportTicketPriority priority, IOperationsService operationsService, IMapper mapper, IValidator<SupportTicketPriority> validator) =>
 {
     var validationResult = await validator.ValidateAsync(priority);
     if (!validationResult.IsValid)
@@ -561,14 +563,14 @@ adminRoutes.MapPut("/support-tickets/{id:int}/priority", async (int id, SupportT
         });
     }
 
-    await supportTicketRepository.UpdateSupportTicketPriority(id, priority);
-    var updatedSupportTicket = await supportTicketRepository.GetSupportTicketById(id);
+    await operationsService.UpdateSupportTicketPriority(id, priority);
+    var updatedSupportTicket = await operationsService.GetSupportTicketById(id);
     return updatedSupportTicket == null
         ? Results.NotFound($"Support ticket with id {id} was not found.")
     : Results.Ok(mapper.Map<SupportTicketResponse>(updatedSupportTicket));
 }).RequireAuthorization("AdminOnly");
 
-adminRoutes.MapPut("/support-tickets/{id:int}/status", async (int id, SupportTicketStatus status, ISupportTicketRepository supportTicketRepository, IMapper mapper, IValidator<SupportTicketStatus> validator) =>
+adminRoutes.MapPut("/support-tickets/{id:int}/status", async (int id, SupportTicketStatus status, IOperationsService operationsService, IMapper mapper, IValidator<SupportTicketStatus> validator) =>
 {
     var validationResult = await validator.ValidateAsync(status);
     if (!validationResult.IsValid)
@@ -586,23 +588,23 @@ adminRoutes.MapPut("/support-tickets/{id:int}/status", async (int id, SupportTic
         });
     }
 
-    await supportTicketRepository.UpdateSupportTicketStatus(id, status);
-    var updatedSupportTicket = await supportTicketRepository.GetSupportTicketById(id);
+    await operationsService.UpdateSupportTicketStatus(id, status);
+    var updatedSupportTicket = await operationsService.GetSupportTicketById(id);
     return updatedSupportTicket == null
         ? Results.NotFound($"Support ticket with id {id} was not found.")
     : Results.Ok(mapper.Map<SupportTicketResponse>(updatedSupportTicket));
 }).RequireAuthorization("AdminOnly");
 
-adminRoutes.MapDelete("/support-tickets/{id:int}", async (int id, ISupportTicketRepository supportTicketRepository) =>
+adminRoutes.MapDelete("/support-tickets/{id:int}", async (int id, IOperationsService operationsService) =>
 {
-    await supportTicketRepository.DeleteSupportTicket(id);
+    await operationsService.DeleteSupportTicket(id);
     return Results.NoContent();
 }).RequireAuthorization("AdminOnly");
 
 
-passengerRoutes.MapGet("/support-tickets", async (ClaimsPrincipal principal, NovaDriveDbContext dbContext, ISupportTicketRepository supportTicketRepository, IMapper mapper) =>
+passengerRoutes.MapGet("/support-tickets", async (ClaimsPrincipal principal, NovaDriveDbContext dbContext, IOperationsService operationsService, IMapper mapper) =>
 {
-    var supportTickets = await supportTicketRepository.GetAllSupportTickets();
+    var supportTickets = await operationsService.GetAllSupportTickets();
     var response = mapper.Map<ICollection<SupportTicketResponse>>(supportTickets);
 
     if (principal.IsInRole("Admin"))
@@ -816,9 +818,12 @@ passengerRoutes.MapPost("/rides/{id:int}/pay-now", async (int id, RidePayNowInpu
     }
 }).RequireAuthorization("PassengerOrAdmin");
 
-adminRoutes.MapGet("/discount-codes", async (IDiscountCodeRepository discountCodeRepository) =>
+
+// ---------------------------- Endpoints for Discount Codes ---------------------------------------------------------
+
+adminRoutes.MapGet("/discount-codes", async (IOperationsService operationsService) =>
 {
-    var discountCodes = await discountCodeRepository.GetAll();
+    var discountCodes = await operationsService.GetAllDiscountCodes();
     var response = discountCodes.Select(discountCode => new DiscountCodeResponse
     {
         Id = discountCode.Id,
@@ -833,7 +838,7 @@ adminRoutes.MapGet("/discount-codes", async (IDiscountCodeRepository discountCod
     return Results.Ok(response);
 }).RequireAuthorization("AdminOnly");
 
-adminRoutes.MapPost("/discount-codes", async (DiscountCodeInputRequest request, IDiscountCodeRepository discountCodeRepository, IValidator<DiscountCodeInputRequest> validator) =>
+adminRoutes.MapPost("/discount-codes", async (DiscountCodeInputRequest request, IOperationsService operationsService, IValidator<DiscountCodeInputRequest> validator) =>
 {
     var validationResult = await validator.ValidateAsync(request);
     if (!validationResult.IsValid)
@@ -851,7 +856,7 @@ adminRoutes.MapPost("/discount-codes", async (DiscountCodeInputRequest request, 
         });
     }
 
-    if (await discountCodeRepository.CodeExists(request.Code))
+    if (await operationsService.DiscountCodeExists(request.Code))
     {
         return Results.BadRequest(new
         {
@@ -869,7 +874,7 @@ adminRoutes.MapPost("/discount-codes", async (DiscountCodeInputRequest request, 
         Active = true
     };
 
-    await discountCodeRepository.Add(discountCode);
+    await operationsService.AddDiscountCode(discountCode);
 
     var response = new DiscountCodeResponse
     {
@@ -885,11 +890,12 @@ adminRoutes.MapPost("/discount-codes", async (DiscountCodeInputRequest request, 
     return Results.Created($"/admin/discount-codes/{discountCode.Id}", response);
 }).RequireAuthorization("AdminOnly");
 
-adminRoutes.MapDelete("/discount-codes/{id:int}", async (int id, IDiscountCodeRepository discountCodeRepository) =>
+adminRoutes.MapDelete("/discount-codes/{id:int}", async (int id, IOperationsService operationsService) =>
 {
-    var deleted = await discountCodeRepository.Delete(id);
+    var deleted = await operationsService.DeleteDiscountCode(id);
     return deleted ? Results.NoContent() : Results.NotFound($"Discount code with id {id} was not found.");
 }).RequireAuthorization("AdminOnly");
+
 
 // ---------------------------- Endpoints for Pulse ---------------------------------------------------------
 

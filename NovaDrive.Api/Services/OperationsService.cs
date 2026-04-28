@@ -16,11 +16,17 @@ public interface IOperationsService
     Task UpdateSupportTicketStatus(int id, SupportTicketStatus status);
     Task DeleteSupportTicket(int id);
 
+    // ---------------------- Discount code methods -----------------------
+    Task<ICollection<DiscountCode>> GetAllDiscountCodes();
+    Task<bool> DiscountCodeExists(string code);
+    Task AddDiscountCode(DiscountCode discountCode);
+    Task<bool> DeleteDiscountCode(int id);
 }
 
 public class OperationsService(
     IMaintenanceRepository _maintenanceRepository,
     ISupportTicketRepository _supportTicketRepository,
+    IDiscountCodeRepository _discountCodeRepository, // <-- Repository toegevoegd
     ILogger<OperationsService> _logger) : IOperationsService
 {
     //--------------- Maintenance methods -----------------------------------
@@ -91,8 +97,30 @@ public class OperationsService(
 
     public async Task DeleteSupportTicket(int id)
     {
-        _logger.LogInformation("Deleting support ticket with id {SupportTicketId}.", id);
+        _logger.LogInformation("Deleting support ticket met id {SupportTicketId}.", id);
         await _supportTicketRepository.DeleteSupportTicket(id);
+    }
 
+    //--------------- Discount code methods -----------------------------------
+    public async Task<ICollection<DiscountCode>> GetAllDiscountCodes()
+    {
+        return await _discountCodeRepository.GetAll();
+    }
+
+    public async Task<bool> DiscountCodeExists(string code)
+    {
+        return await _discountCodeRepository.CodeExists(code);
+    }
+
+    public async Task AddDiscountCode(DiscountCode discountCode)
+    {
+        _logger.LogInformation("Creating discount code {Code}.", discountCode.Code);
+        await _discountCodeRepository.Add(discountCode);
+    }
+
+    public async Task<bool> DeleteDiscountCode(int id)
+    {
+        _logger.LogInformation("Deleting discount code with id {Id}.", id);
+        return await _discountCodeRepository.Delete(id);
     }
 }
