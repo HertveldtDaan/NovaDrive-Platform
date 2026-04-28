@@ -66,7 +66,7 @@ export default function AdminHomePage() {
         <div className="mt-4 grid gap-3 md:grid-cols-4">
           <Link href="/admin/users" className="glass-card rounded-xl p-4 transition hover:border-primary/70">
             <h2 className="font-medium">User Management</h2>
-            <p className="mt-1 text-sm text-muted-foreground">CRUD for passenger/admin/vehicle users.</p>
+            <p className="mt-1 text-sm text-muted-foreground">CRUD for passenger/admin users.</p>
           </Link>
           <Link href="/admin/vehicles" className="glass-card rounded-xl p-4 transition hover:border-primary/70">
             <h2 className="font-medium">Vehicle Module</h2>
@@ -74,7 +74,7 @@ export default function AdminHomePage() {
           </Link>
           <Link href="/admin/maintenance" className="glass-card rounded-xl p-4 transition hover:border-primary/70">
             <h2 className="font-medium">Maintenance Module</h2>
-            <p className="mt-1 text-sm text-muted-foreground">Create/list/delete maintenance operations.</p>
+            <p className="mt-1 text-sm text-muted-foreground">Create/delete maintenance operations.</p>
           </Link>
           <Link href="/admin/discount-codes" className="glass-card rounded-xl p-4 transition hover:border-primary/70">
             <h2 className="font-medium">Discount Management</h2>
@@ -85,8 +85,8 @@ export default function AdminHomePage() {
             <p className="mt-1 text-sm text-muted-foreground">Update priority/status and resolve ticket queue.</p>
           </Link>
           <Link href="/admin/monitoring" className="glass-card rounded-xl p-4 transition hover:border-primary/70">
-            <h2 className="font-medium">Pulse Monitoring</h2>
-            <p className="mt-1 text-sm text-muted-foreground">SignalR + snapshot telemetry demonstration.</p>
+            <h2 className="font-medium">Vehicle Monitoring</h2>
+            <p className="mt-1 text-sm text-muted-foreground">Telemetry demonstration</p>
           </Link>
         </div>
       </AppShell>

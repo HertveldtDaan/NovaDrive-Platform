@@ -46,9 +46,6 @@ export default function PassengerHomePage() {
               <CardTitle className="text-sm">Support Visibility</CardTitle>
               <CardDescription>Passenger can create and view own tickets.</CardDescription>
             </CardHeader>
-            <CardContent className="text-sm text-muted-foreground">
-              Admin endpoint test response: {openTicketsQuery.isError ? "Forbidden as expected" : "Accessible"}
-            </CardContent>
           </Card>
         </div>
 
