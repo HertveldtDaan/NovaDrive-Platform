@@ -14,12 +14,12 @@ export default function Home() {
         </h1>
         <p className="mt-4 max-w-2xl text-sm text-muted-foreground sm:text-base">
           This console visualizes authentication, role-restricted operations, ride lifecycle, two-step payments,
-          support tickets, admin CRUD modules, GraphQL, and live Pulse telemetry.
+          support tickets, admin CRUD modules, GraphQL, and Grpc telemetry.
         </p>
 
         <div className="mt-6 flex flex-wrap gap-3">
           <Link href="/auth/login" className={cn(buttonVariants({ variant: "default" }), "gap-2") }>
-            Enter Console
+            Sign in
             <ArrowRight className="size-4" />
           </Link>
           <Link href="/auth/register" className={buttonVariants({ variant: "outline" })}>
@@ -27,7 +27,7 @@ export default function Home() {
           </Link>
         </div>
 
-        <div className="mt-8 grid gap-4 sm:grid-cols-3">
+        <div className="mt-8 grid gap-4 sm:grid-cols-2">
           <Card className="glass-card">
             <CardHeader className="pb-2">
               <CardTitle className="flex items-center gap-2 text-base">
@@ -49,19 +49,7 @@ export default function Home() {
               <CardDescription>Users, discount codes, maintenance, support operations.</CardDescription>
             </CardHeader>
             <CardContent className="text-xs text-muted-foreground">
-              Full role-gated management modules mapped to your Minimal API endpoints.
-            </CardContent>
-          </Card>
-          <Card className="glass-card">
-            <CardHeader className="pb-2">
-              <CardTitle className="flex items-center gap-2 text-base">
-                <Radar className="size-4 text-primary" />
-                Pulse Realtime
-              </CardTitle>
-              <CardDescription>SignalR-first telemetry and diagnostics feed monitoring.</CardDescription>
-            </CardHeader>
-            <CardContent className="text-xs text-muted-foreground">
-              Live feed plus REST snapshot fallback to keep your demo deterministic.
+              Full role-gated management modules mapped to the NovaDrive API endpoints.
             </CardContent>
           </Card>
         </div>

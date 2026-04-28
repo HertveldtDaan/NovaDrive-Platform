@@ -13,8 +13,8 @@ import { Label } from "@/components/ui/label";
 export default function LoginPage() {
   const router = useRouter();
   const { login } = useAuth();
-  const [email, setEmail] = useState("admin@novadrive.local");
-  const [password, setPassword] = useState("Admin123!");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -38,7 +38,7 @@ export default function LoginPage() {
       <Card className="glass-card w-full">
         <CardHeader>
           <CardTitle className="text-2xl">Sign In</CardTitle>
-          <CardDescription>Use admin seed credentials or your registered passenger account.</CardDescription>
+          <CardDescription>Access your account as admin or passenger.</CardDescription>
         </CardHeader>
         <CardContent>
           <form className="space-y-4" onSubmit={handleSubmit}>
@@ -58,10 +58,6 @@ export default function LoginPage() {
             </div>
             {error && <p className="text-sm text-destructive">{error}</p>}
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <Button disabled={loading} type="submit" className="w-full gap-2">
-                {loading && <Loader2 className="size-4 animate-spin" />}
-                Continue
-              </Button>
               <Button
                 type="button"
                 variant="outline"
@@ -72,18 +68,22 @@ export default function LoginPage() {
               >
                 Use Admin Demo
               </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                className="w-full"
+                onClick={() => {
+                  setEmail("testmail@gmail.com");
+                  setPassword("test123");
+                }}
+              >
+                Use Passenger Demo
+              </Button>
             </div>
-            <Button
-              type="button"
-              variant="secondary"
-              className="w-full"
-              onClick={() => {
-                setEmail("testmail@gmail.com");
-                setPassword("test123");
-              }}
-            >
-              Use Passenger Demo
-            </Button>
+              <Button disabled={loading} type="submit" className="w-full gap-2">
+                {loading && <Loader2 className="size-4 animate-spin" />}
+                Continue
+              </Button>
           </form>
           <p className="mt-4 text-sm text-muted-foreground">
             No passenger account? <Link className="text-primary hover:underline" href="/auth/register">Register now</Link>.
