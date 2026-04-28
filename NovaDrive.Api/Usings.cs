@@ -27,3 +27,6 @@ global using System.Security.Claims;
 global using System.Text.Json.Serialization;
 global using KeyNotFoundException = System.Collections.Generic.KeyNotFoundException;
 global using Path = System.IO.Path;
+global using Microsoft.AspNetCore.Authentication.BearerToken;
+global using Serilog;
+global using Serilog.Events;

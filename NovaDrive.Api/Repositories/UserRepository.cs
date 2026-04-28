@@ -6,6 +6,7 @@ public interface IUserRepository
 {
     Task<ICollection<User>> GetAllUsers();
     Task<User?> GetUserById(int id);
+    Task<User?> GetUserByEmail(string email);
     Task<User?> GetUserForUpdate(int id);
     Task<Passenger?> GetPassengerByUserId(int userId);
     Task<Vehicle?> GetVehicleByUserId(int userId);
@@ -46,6 +47,11 @@ public class UserRepository(NovaDriveDbContext _context) : IUserRepository
             .Include(u => u.PassengerProfile)
             .Include(u => u.VehicleProfile)
             .FirstOrDefaultAsync(u => u.Id == id);
+    }
+    public async Task<User?> GetUserByEmail(string email)
+    {
+        return await _context.Set<User>()
+            .FirstOrDefaultAsync(u => u.Email == email);
     }
 
     public async Task<User?> GetUserForUpdate(int id)

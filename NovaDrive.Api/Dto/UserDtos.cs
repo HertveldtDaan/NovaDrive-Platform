@@ -63,3 +63,11 @@ public sealed class VehicleProfileResponse
     public int BuildYear { get; set; }
     public bool IsActive { get; set; }
 }
+
+public record AuthPassengerResponse(
+    int Id,
+    string FullName,
+    string HomeAddress,
+    int Points,
+    string PreferredPaymentMethod,
+    string Email);
