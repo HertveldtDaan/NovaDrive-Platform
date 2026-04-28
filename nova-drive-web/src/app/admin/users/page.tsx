@@ -49,42 +49,7 @@ export default function AdminUsersPage() {
     <Protected allowedRoles={["Admin"]}>
       <AppShell title="Admin User Management">
         <div className="grid gap-4 lg:grid-cols-[0.8fr,1.2fr]">
-          <Card className="glass-card">
-            <CardHeader>
-              <CardTitle>Create User</CardTitle>
-              <CardDescription>POST /admin/users</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <form onSubmit={submit} className="space-y-3">
-                <div className="space-y-2">
-                  <Label>Email</Label>
-                  <Input value={email} onChange={(event) => setEmail(event.target.value)} required />
-                </div>
-                <div className="space-y-2">
-                  <Label>Password Hash Field</Label>
-                  <Input value={passwordHash} onChange={(event) => setPasswordHash(event.target.value)} required />
-                </div>
-                <div className="space-y-2">
-                  <Label>Role</Label>
-                  <div className="grid grid-cols-2 gap-2">
-                    <Button type="button" variant={role === "Admin" ? "default" : "outline"} onClick={() => setRole("Admin")}>
-                      Admin
-                    </Button>
-                    <Button
-                      type="button"
-                      variant={role === "Passenger" ? "default" : "outline"}
-                      onClick={() => setRole("Passenger")}
-                    >
-                      Passenger
-                    </Button>
-                  </div>
-                </div>
-                <Button type="submit" className="w-full" disabled={createMutation.isPending}>
-                  Create User
-                </Button>
-              </form>
-            </CardContent>
-          </Card>
+          
 
           <Card className="glass-card">
             <CardHeader>
@@ -102,7 +67,7 @@ export default function AdminUsersPage() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {usersQuery.data?.map((user) => (
+                  {usersQuery.data?.filter((user) => user.role !== "Vehicle").map((user) => (
                     <TableRow key={user.id}>
                       <TableCell>{user.id}</TableCell>
                       <TableCell>{user.email}</TableCell>

@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import * as signalR from "@microsoft/signalr";
+import { useMemo, useState } from "react";
+// SignalR removed: using REST snapshot and polling only
 import { useQuery } from "@tanstack/react-query";
 import { Protected } from "@/components/auth/protected";
 import { AppShell } from "@/components/layout/app-shell";
@@ -13,30 +13,11 @@ import { env } from "@/lib/env";
 import { apiClient } from "@/lib/api-client";
 import type { PulseDiagnostic, PulseSnapshot, PulseTelemetry } from "@/lib/types";
 
-interface LiveTelemetryEvent {
-  vehicleId: string;
-  timestampUtc: string;
-  latitude: number;
-  longitude: number;
-  speedKph: number;
-  batteryPercentage: number;
-  hardwareTemperatureCelsius: number;
-}
-
-interface LiveDiagnosticEvent {
-  vehicleId: string;
-  timestampUtc: string;
-  sensorType: string;
-  errorCode: string;
-  severity: string;
-  rawDataJson: string;
-}
+// Live event types removed (SignalR disabled)
 
 export default function AdminMonitoringPage() {
   const [vehicleId, setVehicleId] = useState("1");
-  const [liveTelemetry, setLiveTelemetry] = useState<LiveTelemetryEvent[]>([]);
-  const [liveDiagnostics, setLiveDiagnostics] = useState<LiveDiagnosticEvent[]>([]);
-  const [signalrStatus, setSignalrStatus] = useState("Connecting...");
+  const [signalrStatus] = useState("Disabled");
 
   const snapshotQuery = useQuery({
     queryKey: ["pulse-snapshot", vehicleId],
@@ -57,32 +38,7 @@ export default function AdminMonitoringPage() {
     enabled: Boolean(vehicleId),
     refetchInterval: 15000,
   });
-
-  useEffect(() => {
-    const connection = new signalR.HubConnectionBuilder()
-      .withUrl(env.signalRHubUrl)
-      .withAutomaticReconnect()
-      .build();
-
-    connection.on("TelemetryReceived", (event: LiveTelemetryEvent) => {
-      setLiveTelemetry((prev) => [event, ...prev].slice(0, 15));
-    });
-
-    connection.on("DiagnosticReceived", (event: LiveDiagnosticEvent) => {
-      setLiveDiagnostics((prev) => [event, ...prev].slice(0, 15));
-    });
-
-    connection
-      .start()
-      .then(() => setSignalrStatus("Connected"))
-      .catch(() => setSignalrStatus("Unavailable (using REST fallback)"));
-
-    return () => {
-      connection.stop().catch(() => undefined);
-    };
-  }, []);
-
-  const latestTelemetry = useMemo(() => liveTelemetry[0] ?? snapshotQuery.data?.latestTelemetry, [liveTelemetry, snapshotQuery.data]);
+  const latestTelemetry = snapshotQuery.data?.latestTelemetry;
 
   return (
     <Protected allowedRoles={["Admin"]}>
@@ -91,7 +47,7 @@ export default function AdminMonitoringPage() {
           <Card className="glass-card">
             <CardHeader>
               <CardTitle>Vehicle Controls</CardTitle>
-              <CardDescription>SignalR-first with automatic REST snapshot fallback.</CardDescription>
+              <CardDescription>REST snapshot</CardDescription>
             </CardHeader>
             <CardContent className="space-y-3">
               <div className="space-y-2">
@@ -99,10 +55,7 @@ export default function AdminMonitoringPage() {
                 <Input value={vehicleId} onChange={(event) => setVehicleId(event.target.value)} />
               </div>
               <div className="rounded-lg border border-border/70 p-3 text-sm text-muted-foreground">
-                SignalR Hub status: <span className="font-medium text-primary">{signalrStatus}</span>
-              </div>
-              <div className="rounded-lg border border-border/70 p-3 text-sm text-muted-foreground">
-                Latest telemetry source: {liveTelemetry.length > 0 ? "Live SignalR" : "REST Snapshot"}
+                Latest telemetry source: REST Snapshot
               </div>
             </CardContent>
           </Card>
@@ -135,10 +88,10 @@ export default function AdminMonitoringPage() {
           <Card className="glass-card">
             <CardHeader>
               <CardTitle>Telemetry Feed</CardTitle>
-              <CardDescription>Live SignalR + REST list fallback</CardDescription>
+              <CardDescription>REST list</CardDescription>
             </CardHeader>
             <CardContent className="space-y-2 text-sm">
-              {(liveTelemetry.length > 0 ? liveTelemetry : telemetryQuery.data ?? []).map((event, idx) => (
+              {(telemetryQuery.data ?? []).map((event, idx) => (
                 <div key={`${event.timestampUtc}-${idx}`} className="rounded-lg border border-border/70 p-2">
                   <div className="flex items-center justify-between">
                     <span>{event.vehicleId}</span>
@@ -156,7 +109,7 @@ export default function AdminMonitoringPage() {
               <CardDescription>Criticality and sensor stream</CardDescription>
             </CardHeader>
             <CardContent className="space-y-2 text-sm">
-              {(liveDiagnostics.length > 0 ? liveDiagnostics : diagnosticsQuery.data ?? []).map((event, idx) => (
+              {(diagnosticsQuery.data ?? []).map((event, idx) => (
                 <div key={`${event.timestampUtc}-${idx}`} className="rounded-lg border border-border/70 p-2">
                   <div className="flex items-center justify-between">
                     <span>{event.sensorType}</span>

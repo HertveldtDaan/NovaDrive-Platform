@@ -5,8 +5,7 @@ namespace NovaDrive.Api.Services;
 public sealed class PulseGrpcService(
     ILogger<PulseGrpcService> logger,
     IPulseTelemetryRepository telemetryRepository,
-    IPulseDiagnosticRepository diagnosticRepository,
-    IHubContext<PulseHub> pulseHubContext) : PulseIngestion.PulseIngestionBase
+    IPulseDiagnosticRepository diagnosticRepository) : PulseIngestion.PulseIngestionBase
 {
     public override async Task<IngestionSummary> StreamTelemetry(IAsyncStreamReader<TelemetryPoint> requestStream, ServerCallContext context)
     {
@@ -26,20 +25,6 @@ public sealed class PulseGrpcService(
         }
 
         await telemetryRepository.InsertMany(telemetryBatch, context.CancellationToken);
-
-        foreach (var telemetry in telemetryBatch)
-        {
-            await pulseHubContext.Clients.All.SendAsync("TelemetryReceived", new
-            {
-                telemetry.VehicleId,
-                telemetry.TimestampUtc,
-                telemetry.Latitude,
-                telemetry.Longitude,
-                telemetry.SpeedKph,
-                telemetry.BatteryPercentage,
-                telemetry.HardwareTemperatureCelsius
-            }, context.CancellationToken);
-        }
 
         return new IngestionSummary
         {
@@ -67,19 +52,6 @@ public sealed class PulseGrpcService(
         }
 
         await diagnosticRepository.InsertMany(diagnosticsBatch, context.CancellationToken);
-
-        foreach (var diagnostic in diagnosticsBatch)
-        {
-            await pulseHubContext.Clients.All.SendAsync("DiagnosticReceived", new
-            {
-                diagnostic.VehicleId,
-                diagnostic.TimestampUtc,
-                SensorType = diagnostic.SensorType.ToString(),
-                diagnostic.ErrorCode,
-                Severity = diagnostic.Severity.ToString(),
-                RawDataJson = diagnostic.RawData.ToJson()
-            }, context.CancellationToken);
-        }
 
         return new IngestionSummary
         {

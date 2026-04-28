@@ -126,7 +126,10 @@ export default function PassengerRidesPage() {
 
                 <div className="space-y-2">
                   <Label>Requested Vehicle Type</Label>
-                  <Select value={vehicleType} onValueChange={(val: any) => setVehicleType(val)}>
+                  <Select
+                    value={vehicleType}
+                    onValueChange={(value) => setVehicleType((value ?? "Standard") as "Standard" | "Van" | "Luxury")}
+                  >
                     <SelectTrigger>
                       <SelectValue placeholder="Select Vehicle Type" />
                     </SelectTrigger>
@@ -170,7 +173,7 @@ export default function PassengerRidesPage() {
                 </div>
 
                 <Button className="w-full" disabled={createRideMutation.isPending} type="submit">
-                  {createRideMutation.isPending ? "Submitting..." : "Create Ride"}
+                  {createRideMutation.isPending ? "Submitting..." : "Request Ride"}
                 </Button>
                 {createRideMutation.isError && (
                   <div className="mt-2 rounded bg-destructive/10 p-2 text-sm text-destructive border border-destructive/20 text-center">

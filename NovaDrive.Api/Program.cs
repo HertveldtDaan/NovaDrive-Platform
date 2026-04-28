@@ -72,7 +72,6 @@ builder.Services.AddSingleton(serviceProvider =>
     return mongoClient.GetDatabase(mongoSettings.DatabaseName);
 });
 builder.Services.AddGrpc();
-builder.Services.AddSignalR();
 builder.Services.AddAuthentication(options =>
 {
     options.DefaultAuthenticateScheme = BearerTokenDefaults.AuthenticationScheme;
@@ -280,54 +279,46 @@ static async Task<IResult> Login(
 
 adminRoutes.MapPost("/vehicles", async (
     AdminVehicleCreateRequest request,
-    NovaDriveDbContext dbContext,
+    IUserService userService,
     IPasswordHasher<User> passwordHasher) =>
 {
-    if (await dbContext.Vehicles.AnyAsync(vehicle => vehicle.Vin == request.Vin))
+    try
     {
-        return Results.BadRequest(new { message = "Vehicle VIN already exists." });
+        var response = await userService.CreateVehicle(request, passwordHasher);
+        return Results.Created($"/admin/vehicles/{response.Id}", response);
     }
-
-    if (await dbContext.Vehicles.AnyAsync(vehicle => vehicle.LicensePlate == request.LicensePlate))
+    catch (InvalidOperationException ex)
     {
-        return Results.BadRequest(new { message = "Vehicle license plate already exists." });
+        return Results.BadRequest(new { message = ex.Message });
     }
+}).RequireAuthorization("AdminOnly");
 
-    var vehicleUser = new User
+adminRoutes.MapPut("/vehicles/{id:int}", async (
+    int id,
+    AdminVehicleCreateRequest request,
+    IUserService userService) =>
+{
+    try
     {
-        Email = $"vehicle-{request.Vin.ToLowerInvariant()}@novadrive.local",
-        Role = UserRole.Vehicle,
-        LastLoginAt = DateTime.UtcNow,
-        CreatedAt = DateTime.UtcNow
-    };
-
-    vehicleUser.PasswordHash = passwordHasher.HashPassword(vehicleUser, $"Vehicle-{Guid.NewGuid():N}!");
-
-    var vehicle = new Vehicle
+        var response = await userService.UpdateVehicle(id, request);
+        if (response == null)
+        {
+            return Results.NotFound(new { message = $"Vehicle with id {id} was not found." });
+        }
+        return Results.Ok(response);
+    }
+    catch (InvalidOperationException ex)
     {
-        User = vehicleUser,
-        Vin = request.Vin,
-        LicensePlate = request.LicensePlate,
-        Model = request.Model,
-        VehicleType = request.VehicleType,
-        BuildYear = request.BuildYear,
-        IsActive = request.IsActive
-    };
+        return Results.BadRequest(new { message = ex.Message });
+    }
+}).RequireAuthorization("AdminOnly");
 
-    dbContext.Users.Add(vehicleUser);
-    dbContext.Vehicles.Add(vehicle);
-    await dbContext.SaveChangesAsync();
-
-    return Results.Created($"/admin/vehicles/{vehicle.Id}", new AdminVehicleCreateResponse
-    {
-        Id = vehicle.Id,
-        Vin = vehicle.Vin,
-        LicensePlate = vehicle.LicensePlate,
-        Model = vehicle.Model,
-        VehicleType = vehicle.VehicleType,
-        BuildYear = vehicle.BuildYear,
-        IsActive = vehicle.IsActive
-    });
+adminRoutes.MapDelete("/vehicles/{id:int}", async (
+    int id,
+    IUserService userService) =>
+{
+    var deleted = await userService.DeleteVehicle(id);
+    return deleted ? Results.NoContent() : Results.NotFound(new { message = $"Vehicle with id {id} was not found." });
 }).RequireAuthorization("AdminOnly");
 
 // ----------------------- Endpoints for Users ------------------------------------------
@@ -1012,7 +1003,6 @@ adminRoutes.MapGet("/pulse/snapshot/{vehicleId}", async (string vehicleId, int? 
 }).RequireAuthorization("AdminOnly");
 
 app.MapGrpcService<PulseGrpcService>();
-app.MapHub<PulseHub>("/pulse-hub");
 app.MapGraphQL("/graphql");
 
 

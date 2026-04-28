@@ -10,6 +10,10 @@ public interface IUserService
     Task<UserResponse?> UpdateUser(int id, UserInputRequest request);
     Task<bool> DeleteUser(int id);
     Task<ICollection<int>> GetActiveVehicleIds();
+    Task<AdminVehicleCreateResponse?> GetVehicleById(int id);
+    Task<AdminVehicleCreateResponse> CreateVehicle(AdminVehicleCreateRequest request, IPasswordHasher<User> passwordHasher);
+    Task<AdminVehicleCreateResponse?> UpdateVehicle(int id, AdminVehicleCreateRequest request);
+    Task<bool> DeleteVehicle(int id);
 }
 
 public class UserService(IUserRepository _userRepository, IMapper _mapper, IValidator<UserInputRequest> _userInputValidator) : IUserService
@@ -249,5 +253,126 @@ public class UserService(IUserRepository _userRepository, IMapper _mapper, IVali
     public async Task<ICollection<int>> GetActiveVehicleIds()
     {
         return await _userRepository.GetActiveVehicleIds();
+    }
+
+    public async Task<AdminVehicleCreateResponse?> GetVehicleById(int id)
+    {
+        var vehicle = await _userRepository.GetVehicleById(id);
+
+        if (vehicle == null)
+        {
+            return null;
+        }
+
+        return BuildVehicleResponse(vehicle);
+    }
+
+    public async Task<AdminVehicleCreateResponse> CreateVehicle(AdminVehicleCreateRequest request, IPasswordHasher<User> passwordHasher)
+    {
+        if (await _userRepository.GetVehicleByVin(request.Vin) != null)
+        {
+            throw new InvalidOperationException("Vehicle VIN already exists.");
+        }
+
+        if (await _userRepository.GetVehicleByLicensePlate(request.LicensePlate) != null)
+        {
+            throw new InvalidOperationException("Vehicle license plate already exists.");
+        }
+
+        var vehicleUser = new User
+        {
+            Email = $"vehicle-{request.Vin.ToLowerInvariant()}@novadrive.local",
+            Role = UserRole.Vehicle,
+            LastLoginAt = DateTime.UtcNow,
+            CreatedAt = DateTime.UtcNow
+        };
+
+        vehicleUser.PasswordHash = passwordHasher.HashPassword(vehicleUser, $"Vehicle-{Guid.NewGuid():N}!");
+
+        var vehicle = new Vehicle
+        {
+            User = vehicleUser,
+            Vin = request.Vin,
+            LicensePlate = request.LicensePlate,
+            Model = request.Model,
+            VehicleType = request.VehicleType,
+            BuildYear = request.BuildYear,
+            IsActive = request.IsActive
+        };
+
+        await _userRepository.AddUser(vehicleUser);
+        await _userRepository.AddVehicle(vehicle);
+
+        return BuildVehicleResponse(vehicle);
+    }
+
+    public async Task<AdminVehicleCreateResponse?> UpdateVehicle(int id, AdminVehicleCreateRequest request)
+    {
+        var vehicle = await _userRepository.GetVehicleById(id);
+
+        if (vehicle == null)
+        {
+            return null;
+        }
+
+        // Check for duplicate VIN (excluding the current vehicle)
+        if (vehicle.Vin != request.Vin)
+        {
+            var existingVin = await _userRepository.GetVehicleByVin(request.Vin);
+            if (existingVin != null)
+            {
+                throw new InvalidOperationException("Vehicle VIN already exists.");
+            }
+        }
+
+        // Check for duplicate license plate (excluding the current vehicle)
+        if (vehicle.LicensePlate != request.LicensePlate)
+        {
+            var existingPlate = await _userRepository.GetVehicleByLicensePlate(request.LicensePlate);
+            if (existingPlate != null)
+            {
+                throw new InvalidOperationException("Vehicle license plate already exists.");
+            }
+        }
+
+        vehicle.Vin = request.Vin;
+        vehicle.LicensePlate = request.LicensePlate;
+        vehicle.Model = request.Model;
+        vehicle.VehicleType = request.VehicleType;
+        vehicle.BuildYear = request.BuildYear;
+        vehicle.IsActive = request.IsActive;
+
+        await _userRepository.UpdateVehicle(vehicle);
+
+        return BuildVehicleResponse(vehicle);
+    }
+
+    public async Task<bool> DeleteVehicle(int id)
+    {
+        var vehicle = await _userRepository.GetVehicleByIdForUpdate(id);
+
+        if (vehicle == null)
+        {
+            return false;
+        }
+
+        // Remove the vehicle and its associated user in a single transaction
+        await _userRepository.RemoveVehicleWithUser(vehicle);
+
+        return true;
+    }
+
+    private static AdminVehicleCreateResponse BuildVehicleResponse(Vehicle vehicle)
+    {
+        return new AdminVehicleCreateResponse
+        {
+            Id = vehicle.Id,
+            Vin = vehicle.Vin,
+            LicensePlate = vehicle.LicensePlate,
+            Model = vehicle.Model,
+            VehicleType = vehicle.VehicleType,
+            BuildYear = vehicle.BuildYear,
+            IsActive = vehicle.IsActive
+        };
     }
 }
