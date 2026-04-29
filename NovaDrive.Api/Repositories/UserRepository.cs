@@ -126,6 +126,12 @@ public class UserRepository(NovaDriveDbContext _context) : IUserRepository
 
     public async Task RemovePassenger(Passenger passenger)
     {
+        // Delete Rides that reference this passenger
+        var rides = await _context.Rides
+            .Where(r => r.PassengerId == passenger.Id)
+            .ToListAsync();
+        _context.Rides.RemoveRange(rides);
+
         // Delete SupportTickets that reference this passenger
         var supportTickets = await _context.SupportTickets
             .Where(st => st.PassengerId == passenger.Id)
