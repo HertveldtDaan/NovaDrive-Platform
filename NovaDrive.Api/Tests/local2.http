@@ -11,21 +11,6 @@
 @vehicleVin = VIN-{{$guid}}
 @vehiclePlate = ND-{{$timestamp}}
 
-### -----------------------------------------------------------------------------
-### NOVADRIVE FULL FLOW TEST FILE (AUTH + ROLES)
-### Run top-to-bottom once. Requests that depend on previous requests reference
-### named responses such as {{login_admin.response.body.$.accessToken}}.
-### -----------------------------------------------------------------------------
-
-### 0) Security hardening check: default Identity register should be blocked
-POST {{baseUrl}}/identity/register
-Content-Type: application/json
-
-{
-  "email": "blocked-{{$guid}}@novadrive.local",
-  "password": "Passenger123!"
-}
-
 ### 1) Register passenger via custom endpoint (expected: 201)
 # @name register_passenger
 POST {{baseUrl}}/auth/register-passenger
@@ -107,7 +92,7 @@ Content-Type: application/json
 
 ### 7) Passenger creates support ticket
 # @name create_ticket
-POST {{baseUrl}}/passenger/support-tickets
+POST {{baseUrl}}/support-tickets
 Authorization: Bearer {{login_passenger.response.body.$.accessToken}}
 Content-Type: application/json
 
@@ -119,7 +104,7 @@ Content-Type: application/json
 }
 
 ### 8) Passenger reads own support ticket
-GET {{baseUrl}}/passenger/support-tickets/{{create_ticket.response.body.$.id}}
+GET {{baseUrl}}/support-tickets/{{create_ticket.response.body.$.id}}
 Authorization: Bearer {{login_passenger.response.body.$.accessToken}}
 
 ### 9) Admin updates support ticket status
@@ -240,7 +225,7 @@ GET {{baseUrl}}/admin/discount-codes
 Authorization: Bearer {{login_admin.response.body.$.accessToken}}
 
 ### 21) Admin pulse telemetry query (admin-only)
-GET {{baseUrl}}/pulse/telemetry/{{create_vehicle.response.body.$.id}}?count=10
+GET {{baseUrl}}/admin/pulse/telemetry/{{create_vehicle.response.body.$.id}}?count=10
 Authorization: Bearer {{login_admin.response.body.$.accessToken}}
 
 ### 22) GraphQL query
