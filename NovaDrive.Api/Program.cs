@@ -18,7 +18,7 @@ builder.Host.UseSerilog((context, services, configuration) =>
 });
 
 // Separate ports for local development:
-// - REST + SignalR over HTTP/1
+// - REST over HTTP/1
 // - gRPC over HTTP/2
 builder.WebHost.ConfigureKestrel(options =>
 {

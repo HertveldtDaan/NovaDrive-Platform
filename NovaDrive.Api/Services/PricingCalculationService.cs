@@ -52,7 +52,7 @@ public sealed class PricingCalculationService(
         var loyaltyDiscountCap = result.SubtotalAfterNightSurchargeEur * 0.20m;
         var loyaltyDiscountBeforeCap = Math.Floor(request.PassengerLoyaltyPoints / 100m);
         result.LoyaltyDiscountEur = Math.Min(loyaltyDiscountBeforeCap, loyaltyDiscountCap);
-        result.LoyaltyPointsConsumed = (int)loyaltyDiscountBeforeCap * 100;
+        result.LoyaltyPointsConsumed = (int)result.LoyaltyDiscountEur * 100;
         var subtotalAfterLoyalty = result.SubtotalAfterNightSurchargeEur - result.LoyaltyDiscountEur;
 
         // === Phase 5: Discount Code Validation and Application ===
